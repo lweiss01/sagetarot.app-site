@@ -134,10 +134,20 @@
 
   function set(key, val) {
     mem[key] = val;
+
+    /* localStorage is written synchronously, so a save is durable the instant
+       this returns, exactly as it was before IndexedDB. That matters: someone
+       can save a reading and close the tab in the same breath, and an async
+       write would still be in flight when the page is torn down.
+       A quota failure here is only fatal when there is no IndexedDB to fall
+       back on, because IndexedDB holds the authoritative copy. */
+    var mirrored = lsSet(key, val);
+
     dirty[key] = true;
-    if (flushT) return true;
     /* Coalesce: a burst of writes in one interaction becomes one transaction. */
-    flushT = setTimeout(flush, 0);
+    if (!flushT) flushT = setTimeout(flush, 0);
+
+    if (!idbOK && !mirrored) saveFailed(new Error('localStorage write failed (quota)'));
     return true;
   }
 
@@ -147,21 +157,12 @@
     if (!keys.length) return;
     dirty = {};
 
+    /* Without IndexedDB, set() has already done the only write there is. */
+    if (!idbOK) return;
+
     var pairs = {};
     keys.forEach(function (k) { pairs[k] = mem[k]; });
-
-    if (idbOK) {
-      idbPut(pairs, function (ok, err) {
-        if (!ok) { saveFailed(err); return; }
-        /* Mirror to localStorage for rollback. A failure here is not fatal,
-           because IndexedDB already holds the authoritative copy. */
-        keys.forEach(function (k) { lsSet(k, pairs[k]); });
-      });
-    } else {
-      var allOK = true;
-      keys.forEach(function (k) { if (!lsSet(k, pairs[k])) allOK = false; });
-      if (!allOK) saveFailed(new Error('localStorage write failed (quota)'));
-    }
+    idbPut(pairs, function (ok, err) { if (!ok) saveFailed(err); });
   }
 
   /* Persist anything outstanding before the tab goes away. */
@@ -238,7 +239,12 @@
         return;
       }
 
-      mem[K_READINGS] = got[K_READINGS] !== undefined ? got[K_READINGS] : lsGet(K_READINGS, []);
+      /* Union the two copies rather than trusting IndexedDB alone. A record can
+         legitimately exist only in localStorage: written in the moment before a
+         tab closed, or written by an older build after a rollback. Higher
+         updatedAt wins, and a record with no updatedAt at all loses to one that
+         has been through the migration. */
+      mem[K_READINGS] = unionById(got[K_READINGS], lsGet(K_READINGS, []));
       mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
       mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
       finishHydrate();
@@ -579,6 +585,23 @@
       return changed;
     }
   };
+
+  /* Merge two record lists by id, keeping whichever was touched last. This is a
+     deliberately small preview of the sync merge engine: same rule, same
+     tie-breaking, so the behaviour is already familiar by the time it matters
+     across devices rather than across two local stores. */
+  function unionById(a, b) {
+    var by = {}, order = [];
+    function take(r) {
+      if (!r || !r.id) return;
+      var cur = by[r.id];
+      if (!cur) { by[r.id] = r; order.push(r.id); return; }
+      if ((r.updatedAt || '') > (cur.updatedAt || '')) by[r.id] = r;
+    }
+    (a || []).forEach(take);
+    (b || []).forEach(take);
+    return order.map(function (id) { return by[id]; });
+  }
 
   /* The most recent moment a record can be shown to have changed. */
   function lastTouched(r) {

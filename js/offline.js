@@ -1,0 +1,211 @@
+/* Sage — https://sagetarot.app
+ * Copyright © 2026 Future Proof Works. All rights reserved.
+ * Not licensed for reuse or redistribution. See LICENSE.
+ */
+
+/* Sage — offline support.
+ *
+ * Registers the service worker, asks for persistent storage, and exposes the
+ * few things the UI needs to talk about being offline:
+ *
+ *   SAGE.offline.online()          is there a connection right now
+ *   SAGE.offline.status(cb)        { backend, persisted, art, artTotal, sw }
+ *   SAGE.offline.downloadArt(cb)   fetch the whole deck for offline use
+ *   SAGE.offline.clearArt(cb)      give that space back
+ *   SAGE.offline.onChange(fn)      called when the connection state flips
+ *
+ * Nothing here is required for the app to work. If service workers are
+ * unavailable, every function degrades to a sensible answer and the app behaves
+ * exactly as it did before.
+ */
+(function (S) {
+  'use strict';
+
+  var reg = null;
+  var listeners = [];
+
+  S.offline = {
+
+    online: function () {
+      return (typeof navigator.onLine === 'boolean') ? navigator.onLine : true;
+    },
+
+    onChange: function (fn) { listeners.push(fn); },
+
+    /* Every card image for the current deck, using the same chain the app uses
+       to render, so the cache holds exactly the files the UI will ask for. */
+    artUrls: function () {
+      if (!S.CARDS || !S.imgChain) return [];
+      var seen = {}, out = [];
+      S.CARDS.forEach(function (c) {
+        var first = S.imgChain(c, 600)[0];
+        /* Local files only. The Wikimedia fallback is another origin and the
+           service worker deliberately does not touch it. */
+        if (!first || /^https?:/i.test(first)) return;
+        var abs = new URL(first, location.origin + '/').pathname;
+        if (!seen[abs]) { seen[abs] = 1; out.push(abs); }
+      });
+      return out;
+    },
+
+    status: function (cb) {
+      var out = {
+        sw: !!reg,
+        backend: (S.store && S.store.backend) ? S.store.backend() : 'unknown',
+        persisted: null,
+        art: 0,
+        artTotal: S.offline.artUrls().length
+      };
+
+      var pending = 2;
+      var done = function () { if (!--pending) cb(out); };
+
+      if (navigator.storage && navigator.storage.persisted) {
+        navigator.storage.persisted().then(function (p) { out.persisted = p; done(); }, done);
+      } else { done(); }
+
+      ask({ type: 'ART_STATUS' }, function (res) {
+        if (res) out.art = res.cached || 0;
+        done();
+      });
+    },
+
+    /* onProgress is called with (done, total) as it goes. */
+    downloadArt: function (onProgress, cb) {
+      var urls = S.offline.artUrls();
+      if (!urls.length) { if (cb) cb({ ok: false, reason: 'no-cards' }); return; }
+      if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
+        if (cb) cb({ ok: false, reason: 'no-sw' });
+        return;
+      }
+      progressFn = onProgress || null;
+      ask({ type: 'CACHE_ART', urls: urls }, function (res) {
+        progressFn = null;
+        if (cb) cb(res || { ok: false, reason: 'no-reply' });
+      });
+    },
+
+    clearArt: function (cb) { ask({ type: 'CLEAR_ART' }, cb); }
+  };
+
+  /* ---------------- talking to the worker ---------------- */
+
+  var progressFn = null;
+
+  function ask(msg, cb) {
+    if (!navigator.serviceWorker || !navigator.serviceWorker.controller) { if (cb) cb(null); return; }
+    var ch = new MessageChannel();
+    var answered = false;
+    ch.port1.onmessage = function (e) { answered = true; if (cb) cb(e.data); };
+    try { navigator.serviceWorker.controller.postMessage(msg, [ch.port2]); }
+    catch (err) { if (cb) cb(null); return; }
+    /* A worker that never replies must not hang the UI. */
+    setTimeout(function () { if (!answered && cb) cb(null); }, 60000);
+  }
+
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      var d = e.data || {};
+      if (d.type === 'CACHE_ART_PROGRESS' && progressFn) progressFn(d.done, d.total);
+    });
+  }
+
+  /* ---------------- connection state ---------------- */
+
+  function announce() {
+    var on = S.offline.online();
+    listeners.forEach(function (fn) {
+      try { fn(on); } catch (e) { console.error('Sage: offline listener failed.', e); }
+    });
+  }
+  window.addEventListener('online', announce);
+  window.addEventListener('offline', announce);
+
+  /* ---------------- persistent storage ----------------
+     Asked once, after the first real interaction rather than on load. Browsers
+     weigh engagement when deciding, so asking immediately tends to get a no.
+     A denial is not a failure: it only means eviction is possible under
+     pressure, which is exactly what Drive sync is for later. */
+
+  var asked = false;
+  function askPersist() {
+    if (asked) return;
+    asked = true;
+    ['pointerdown', 'keydown'].forEach(function (ev) {
+      document.removeEventListener(ev, askPersist);
+    });
+    if (!navigator.storage || !navigator.storage.persist) return;
+    navigator.storage.persisted().then(function (already) {
+      if (already) return;
+      navigator.storage.persist().then(function (granted) {
+        if (!granted) console.info('Sage: persistent storage not granted; data may be evicted under storage pressure.');
+      });
+    });
+  }
+  ['pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, askPersist, { once: true, passive: true });
+  });
+
+  /* ---------------- update prompt ----------------
+     A service worker normally waits until every tab is closed before taking
+     over, which is how people end up staring at an old build wondering why
+     their deploy did nothing. This offers the reload instead of forcing it. */
+
+  function offerUpdate(worker) {
+    if (document.querySelector('.sage-update-bar')) return;
+    var bar = document.createElement('div');
+    bar.className = 'sage-update-bar';
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;' +
+      'background:#2b2f42;color:#fff;padding:12px 16px;font:14px/1.4 system-ui,sans-serif;' +
+      'display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;';
+    bar.innerHTML =
+      '<span>A new version of Sage is ready.</span>' +
+      '<button type="button" data-act="reload" style="background:#fff;color:#2b2f42;border:0;' +
+      'border-radius:4px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer;">Reload</button>' +
+      '<button type="button" data-act="later" style="background:transparent;color:#fff;' +
+      'border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:6px 12px;font:inherit;cursor:pointer;">Later</button>';
+
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      if (b.getAttribute('data-act') === 'later') { bar.remove(); return; }
+      /* Reload once the new worker has actually taken over, otherwise the page
+         can come back still controlled by the old one. */
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        location.reload();
+      }, { once: true });
+      worker.postMessage({ type: 'SKIP_WAITING' });
+      bar.remove();
+    });
+
+    document.body.appendChild(bar);
+  }
+
+  /* ---------------- registration ---------------- */
+
+  var secure = location.protocol === 'https:' || location.hostname === 'localhost';
+
+  if (navigator.serviceWorker && secure) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').then(function (r) {
+        reg = r;
+
+        if (r.waiting && navigator.serviceWorker.controller) offerUpdate(r.waiting);
+
+        r.addEventListener('updatefound', function () {
+          var nw = r.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            /* installed plus an existing controller means this is an update
+               rather than the very first install. */
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(nw);
+          });
+        });
+      }).catch(function (err) {
+        console.warn('Sage: service worker did not register.', err);
+      });
+    });
+  }
+
+})(window.SAGE = window.SAGE || {});

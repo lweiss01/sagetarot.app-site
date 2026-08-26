@@ -1,0 +1,19 @@
+{
+  "name": "Sage — Tarot Journal",
+  "short_name": "Sage",
+  "description": "A free tarot journal for readings you do yourself. Every reading stays on your device.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F1EA",
+  "theme_color": "#F3F1EA",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    { "src": "/icon/favicon.svg",   "sizes": "any",     "type": "image/svg+xml" },
+    { "src": "/icon/icon-192.png",  "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon/icon-512.png",  "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon/icon-512-ink.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
