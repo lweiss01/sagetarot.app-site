@@ -21,7 +21,7 @@
  * Analytics when consented to, always go straight to the network.
  */
 
-var VERSION    = 'd1f4340b3118';
+var VERSION    = 'a6c8db925a09';
 var SHELL      = 'sage-shell-' + VERSION;
 var ART        = 'sage-art-v1';
 

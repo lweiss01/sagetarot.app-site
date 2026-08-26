@@ -903,13 +903,18 @@
             ' of your providers the same question independently, then compares where they agreed and where they did not.'
           : 'This sends the spread to ' + esc(primary.name) + ' for an original interpretation.') +
         '</p><div class="actions">' +
-        '<button class="btn ghost" data-action="ai-deepen">' +
+        '<button class="btn ghost" data-action="ai-deepen"' + (netDown() ? ' disabled' : '') + '>' +
           (state.aiBusy ? 'Writing…' : 'Deepen with ' + esc(primary.name)) + '</button>' +
         (configured.length > 1
-          ? '<button class="btn quiet" data-action="ai-council">' +
+          ? '<button class="btn quiet" data-action="ai-council"' + (netDown() ? ' disabled' : '') + '>' +
             (state.aiBusy ? 'Working…' : 'Convene the council (' + configured.length + ')') + '</button>'
           : '') +
-        '</div></div>';
+        '</div>' +
+        (netDown()
+          ? '<p class="hint">You are offline. This is the one part of Sage that needs a connection; ' +
+            'everything else on this page still works.</p>'
+          : '') +
+        '</div>';
     }
 
     var ok = runs.filter(function (r) { return r.text; });
@@ -955,11 +960,16 @@
     });
 
     h += '<div class="actions">' +
-      '<button class="btn quiet sm" data-action="ai-deepen">' +
+      '<button class="btn quiet sm" data-action="ai-deepen"' + (netDown() ? ' disabled' : '') + '>' +
         (state.aiBusy ? 'Working…' : 'Ask ' + esc(primary.name) + ' again') + '</button>' +
-      (configured.length > 1 ? '<button class="btn quiet sm" data-action="ai-council">' +
+      (configured.length > 1 ? '<button class="btn quiet sm" data-action="ai-council"' +
+        (netDown() ? ' disabled' : '') + '>' +
         (state.aiBusy ? 'Working…' : 'Convene the council') + '</button>' : '') +
-      '<button class="btn quiet sm" data-action="ai-clear">Remove</button></div>';
+      '<button class="btn quiet sm" data-action="ai-clear">Remove</button></div>' +
+      (netDown()
+        ? '<p class="hint">You are offline, so a new pass will have to wait. ' +
+          'What is already written stays available.</p>'
+        : '');
 
     return h;
   }
@@ -1807,6 +1817,79 @@
       '</div>';
   }
 
+  /* True when the browser says there is no connection. Used to disable the
+     AI entry points, which are the only part of Sage that needs one. */
+  function netDown() { return !!(S.offline && !S.offline.online()); }
+
+  /* Offline status panel. SAGE.offline.status() is asynchronous and viewSettings
+     has to return a string, so the answer is cached on state and the panel draws
+     whatever is known: "checking" on the first paint, the real figures once the
+     callback lands and triggers a re-render. */
+  function offlinePanel() {
+    if (!S.offline) return '';
+    var st = state.offlineStatus;
+
+    if (!st && !state.offlineChecking) {
+      state.offlineChecking = true;
+      S.offline.status(function (res) {
+        state.offlineChecking = false;
+        state.offlineStatus = res;
+        render();
+      });
+    }
+
+    function row(on, text) {
+      return '<div class="status-row"><span class="dot' + (on ? ' on' : '') + '"></span>' +
+        '<span>' + text + '</span></div>';
+    }
+
+    var body, acts = '', hint = '';
+
+    if (!st) {
+      body = '<p class="hint">Checking\u2026</p>';
+    } else {
+      var total = st.artTotal || 0;
+      var have = st.art || 0;
+      var allArt = total > 0 && have >= total;
+      var idb = st.backend === 'indexeddb';
+
+      body =
+        row(!!st.sw, st.sw
+          ? 'Sage is stored in this browser and <b>opens without a connection</b>.'
+          : 'Sage is <b>not</b> stored for offline use yet. Reload once while online.') +
+        row(idb, 'Readings are kept in <b>' + (idb ? 'IndexedDB' : 'local storage') + '</b>' +
+          (idb ? ', which is roomy and durable.' : ', a smaller and more fragile store. IndexedDB was unavailable.')) +
+        row(st.persisted === true, st.persisted === true
+          ? 'Your browser has marked this data <b>permanent</b>. It will not be cleared to reclaim space.'
+          : 'Your browser has <b>not</b> marked this data permanent, so it could be cleared if the device runs short on space.') +
+        row(allArt, 'Card artwork available offline: <b>' + have + ' of ' + total + '</b>.' +
+          (allArt ? '' : ' Cards you have already looked at are kept automatically.'));
+
+      acts = '<div class="actions">' +
+        (allArt && !state.offlineArtBusy
+          ? '<button class="btn ghost sm" data-action="offline-clear-art">Remove downloaded artwork</button>'
+          : '<button class="btn ghost sm" data-action="offline-get-art"' +
+              (state.offlineArtBusy ? ' disabled' : '') + '><span id="artDlLabel">' +
+              (state.offlineArtBusy ? 'Downloading\u2026' : 'Download all artwork (about 16 MB)') +
+            '</span></button>') +
+        '</div>';
+
+      hint = allArt
+        ? '<p class="hint">Every card will display with no connection. Removing the artwork frees the space; ' +
+          'the app itself keeps working offline either way.</p>'
+        : '<p class="hint">Not required. Sage already works offline without it \u2014 cards you have not downloaded ' +
+          'simply show their symbol instead of the painting. Worth doing before a flight, or a week somewhere ' +
+          'with poor signal.</p>';
+    }
+
+    return '<div class="panel"><h3>Working offline</h3>' +
+      '<p class="panel-lead">Sage runs entirely in this browser, so a reading needs no connection: the draw, ' +
+      'the interpretation, your notes and the save all happen here. Only the AI features reach out, and only ' +
+      'when you press them.</p>' +
+      body + acts + hint +
+    '</div>';
+  }
+
   function viewSettings() {
     var s = S.store.settings();
     var all = S.store.readings();
@@ -1828,7 +1911,9 @@
           'here, so readings cannot be saved. Try serving the folder over http rather than opening the file directly.</p>') +
       '</div>' +
 
-      '<div class="panel"><h3>Your birth date</h3>' +
+      offlinePanel() +
+
+        '<div class="panel"><h3>Your birth date</h3>' +
         '<label class="field"><span class="lab">Date of birth (optional)</span>' +
         '<input type="date" id="birthDate" value="' + esc(s.birthDate || '') + '">' +
         '<span class="hint">Used only for the Your Cards page. Day, month and year only — no time, no location, ' +
@@ -2182,6 +2267,27 @@
 
       case 'print': printReading(); break;
 
+      case 'offline-get-art':
+        state.offlineArtBusy = true;
+        render();
+        S.offline.downloadArt(function (done, total) {
+          /* Updating one label beats re-rendering the view 78 times. */
+          var el = document.getElementById('artDlLabel');
+          if (el) el.textContent = 'Downloading… ' + done + ' of ' + total;
+        }, function () {
+          state.offlineArtBusy = false;
+          state.offlineStatus = null;      /* force a fresh count */
+          render();
+        });
+        break;
+
+      case 'offline-clear-art':
+        S.offline.clearArt(function () {
+          state.offlineStatus = null;
+          render();
+        });
+        break;
+
       case 'ai-deepen': aiDeepen(currentRecord()); break;
       case 'ai-council': aiCouncil(currentRecord()); break;
       case 'ai-tab': state.aiTab = parseInt(el.getAttribute('data-i'), 10); render(); break;
@@ -2483,6 +2589,10 @@
   S.store.ready(function () {
 
     S.store.migrate();
+
+    /* Going offline or coming back changes what the AI buttons should look
+       like, and nothing else would prompt a repaint. */
+    if (S.offline && S.offline.onChange) S.offline.onChange(function () { render(); });
 
     var fy = document.getElementById('footYear');
     if (fy) fy.textContent = String(new Date().getFullYear());

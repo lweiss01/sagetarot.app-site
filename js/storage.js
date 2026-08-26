@@ -145,6 +145,22 @@
   }
 
   function set(key, val) {
+    /* Refuse to persist before hydration has finished.
+
+       settings() applies its defaults and writes them back on read. Called
+       before the store has loaded, get() returns an empty object, the defaults
+       are applied to nothing, and that empty result is written straight over
+       whatever the user actually had. That is how a set of API keys was lost.
+
+       Nothing legitimate writes this early: app.js boots inside ready(). A read
+       before then is a bug in the caller, and refusing the write makes it a
+       visible one rather than a destructive one. */
+    if (!hydrated) {
+      console.warn('Sage: refusing to write "' + key + '" before the store finished loading. ' +
+        'Wrap the caller in SAGE.store.ready().');
+      return false;
+    }
+
     mem[key] = val;
 
     /* localStorage is written synchronously, so a save is durable the instant

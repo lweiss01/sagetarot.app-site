@@ -288,16 +288,16 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .consent-acts{display:flex;gap:10px;flex:none;margin-left:auto;}
 @media (max-width:700px){ .consent-acts{margin-left:0;width:100%;} }
 
-.consent-state{
+.consent-state,.status-row{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;
   border:1px solid var(--line);border-radius:var(--radius,6px);
   padding:13px 16px;margin:4px 0 16px;max-width:620px;font-size:.9rem;color:var(--cream-dim);
 }
-.consent-state .dot{
+.consent-state .dot,.status-row .dot{
   width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none;
 }
-.consent-state .dot.on{background:#7fa87f;}
-.consent-state b{color:var(--cream);font-weight:500;}
+.consent-state .dot.on,.status-row .dot.on{background:#7fa87f;}
+.consent-state b,.status-row b{color:var(--cream);font-weight:500;}
 .consent-state .btn{margin-left:auto;}
 @media (max-width:560px){ .consent-state .btn{margin-left:0;} }
 
