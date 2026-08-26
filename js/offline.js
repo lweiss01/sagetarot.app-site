@@ -9,10 +9,13 @@
  * few things the UI needs to talk about being offline:
  *
  *   SAGE.offline.online()          is there a connection right now
- *   SAGE.offline.status(cb)        { backend, persisted, art, artTotal, sw }
+ *   SAGE.offline.status(cb)        everything the settings panel needs, in one object
  *   SAGE.offline.downloadArt(cb)   fetch the whole deck for offline use
  *   SAGE.offline.clearArt(cb)      give that space back
- *   SAGE.offline.onChange(fn)      called when the connection state flips
+ *   SAGE.offline.onChange(fn)      connection or installability changed
+ *   SAGE.offline.standalone()      running as an installed app rather than a tab
+ *   SAGE.offline.canInstall()      the browser gave us a prompt we can fire
+ *   SAGE.offline.install(cb)       fire it
  *
  * Nothing here is required for the app to work. If service workers are
  * unavailable, every function degrades to a sensible answer and the app behaves
@@ -23,8 +26,41 @@
 
   var reg = null;
   var listeners = [];
+  var deferredInstall = null;   /* set by beforeinstallprompt, where it exists */
 
   S.offline = {
+
+    /* Installed as an app rather than running in a tab. */
+    standalone: function () {
+      try {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+               navigator.standalone === true;
+      } catch (e) { return false; }
+    },
+
+    /* iPadOS reports itself as a Mac, so touch points are the tell. */
+    isIOS: function () {
+      var ua = navigator.userAgent || '';
+      return /iPad|iPhone|iPod/.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    },
+
+    /* Chrome and Edge hand us the install prompt, so those users get a button
+       instead of instructions. Safari and Firefox do not, hence the fallbacks
+       in the UI. */
+    canInstall: function () { return !!deferredInstall; },
+
+    install: function (cb) {
+      if (!deferredInstall) { if (cb) cb('unavailable'); return; }
+      var d = deferredInstall;
+      deferredInstall = null;
+      try { d.prompt(); } catch (e) { if (cb) cb('failed'); return; }
+      var choice = d.userChoice;
+      if (choice && choice.then) {
+        choice.then(function (r) { if (cb) cb((r && r.outcome) || 'unknown'); announce(); },
+                    function () { if (cb) cb('failed'); });
+      } else if (cb) { cb('unknown'); }
+    },
 
     online: function () {
       return (typeof navigator.onLine === 'boolean') ? navigator.onLine : true;
@@ -54,7 +90,10 @@
         backend: (S.store && S.store.backend) ? S.store.backend() : 'unknown',
         persisted: null,
         art: 0,
-        artTotal: S.offline.artUrls().length
+        artTotal: S.offline.artUrls().length,
+        standalone: S.offline.standalone(),
+        canInstall: S.offline.canInstall(),
+        ios: S.offline.isIOS()
       };
 
       var pending = 2;
@@ -120,6 +159,18 @@
   }
   window.addEventListener('online', announce);
   window.addEventListener('offline', announce);
+
+  /* Chrome fires this when the app becomes installable, which can be after the
+     settings panel has already drawn. Stash it and repaint. */
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    announce();
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredInstall = null;
+    announce();
+  });
 
   /* ---------------- persistent storage ----------------
      Asked once, after the first real interaction rather than on load. Browsers

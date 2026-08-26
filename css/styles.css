@@ -299,6 +299,13 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .consent-state .dot.on,.status-row .dot.on{background:#7fa87f;}
 .consent-state b,.status-row b{color:var(--cream);font-weight:500;}
 .consent-state .btn{margin-left:auto;}
+
+/* Status rows wrap to two lines more often than the consent bar does, so the dot
+   aligns to the first line rather than floating in the middle, and the text is
+   allowed to shrink instead of being pushed onto its own row. */
+.status-row{flex-wrap:nowrap;align-items:flex-start;}
+.status-row .dot{margin-top:.42em;}
+.status-row>span:last-child{flex:1 1 auto;min-width:0;}
 @media (max-width:560px){ .consent-state .btn{margin-left:0;} }
 
 /* ---------------- first run ---------------- */

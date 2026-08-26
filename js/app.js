@@ -1821,10 +1821,13 @@
      AI entry points, which are the only part of Sage that needs one. */
   function netDown() { return !!(S.offline && !S.offline.online()); }
 
-  /* Offline status panel. SAGE.offline.status() is asynchronous and viewSettings
-     has to return a string, so the answer is cached on state and the panel draws
-     whatever is known: "checking" on the first paint, the real figures once the
-     callback lands and triggers a re-render. */
+  /* Offline status panel.
+     Deliberately quiet. A user does not need to be told four things are working;
+     they need to know when something is not, and what to do about it. So the
+     healthy case collapses to a single line and each row below only appears when
+     it has something to say. SAGE.offline.status() is asynchronous and
+     viewSettings has to return a string, so the answer is cached on state and
+     the callback triggers a re-render. */
   function offlinePanel() {
     if (!S.offline) return '';
     var st = state.offlineStatus;
@@ -1838,56 +1841,89 @@
       });
     }
 
+    function shell(inner) {
+      return '<div class="panel"><h3>Working offline</h3>' +
+        '<p class="panel-lead">A reading needs no connection: the draw, the interpretation, ' +
+        'your notes and the save all happen in this browser. Only the AI features reach out.</p>' +
+        inner + '</div>';
+    }
+
+    if (!st) return shell('<p class="hint">Checking\u2026</p>');
+
     function row(on, text) {
       return '<div class="status-row"><span class="dot' + (on ? ' on' : '') + '"></span>' +
         '<span>' + text + '</span></div>';
     }
 
-    var body, acts = '', hint = '';
+    var total = st.artTotal || 0;
+    var have = st.art || 0;
+    var allArt = total > 0 && have >= total;
+    var rows = '';
 
-    if (!st) {
-      body = '<p class="hint">Checking\u2026</p>';
+    /* The healthy core, as one line rather than three. */
+    if (st.sw) {
+      rows += row(true, allArt
+        ? 'Ready to use offline, artwork and all.'
+        : 'Ready to use offline.');
     } else {
-      var total = st.artTotal || 0;
-      var have = st.art || 0;
-      var allArt = total > 0 && have >= total;
-      var idb = st.backend === 'indexeddb';
-
-      body =
-        row(!!st.sw, st.sw
-          ? 'Sage is stored in this browser and <b>opens without a connection</b>.'
-          : 'Sage is <b>not</b> stored for offline use yet. Reload once while online.') +
-        row(idb, 'Readings are kept in <b>' + (idb ? 'IndexedDB' : 'local storage') + '</b>' +
-          (idb ? ', which is roomy and durable.' : ', a smaller and more fragile store. IndexedDB was unavailable.')) +
-        row(st.persisted === true, st.persisted === true
-          ? 'Your browser has marked this data <b>permanent</b>. It will not be cleared to reclaim space.'
-          : 'Your browser has <b>not</b> marked this data permanent, so it could be cleared if the device runs short on space.') +
-        row(allArt, 'Card artwork available offline: <b>' + have + ' of ' + total + '</b>.' +
-          (allArt ? '' : ' Cards you have already looked at are kept automatically.'));
-
-      acts = '<div class="actions">' +
-        (allArt && !state.offlineArtBusy
-          ? '<button class="btn ghost sm" data-action="offline-clear-art">Remove downloaded artwork</button>'
-          : '<button class="btn ghost sm" data-action="offline-get-art"' +
-              (state.offlineArtBusy ? ' disabled' : '') + '><span id="artDlLabel">' +
-              (state.offlineArtBusy ? 'Downloading\u2026' : 'Download all artwork (about 16 MB)') +
-            '</span></button>') +
-        '</div>';
-
-      hint = allArt
-        ? '<p class="hint">Every card will display with no connection. Removing the artwork frees the space; ' +
-          'the app itself keeps working offline either way.</p>'
-        : '<p class="hint">Not required. Sage already works offline without it \u2014 cards you have not downloaded ' +
-          'simply show their symbol instead of the painting. Worth doing before a flight, or a week somewhere ' +
-          'with poor signal.</p>';
+      rows += row(false, 'Not saved for offline use yet. Open Sage once more while connected.');
     }
 
-    return '<div class="panel"><h3>Working offline</h3>' +
-      '<p class="panel-lead">Sage runs entirely in this browser, so a reading needs no connection: the draw, ' +
-      'the interpretation, your notes and the save all happen here. Only the AI features reach out, and only ' +
-      'when you press them.</p>' +
-      body + acts + hint +
-    '</div>';
+    /* Only worth a line when it is not the store we expect. */
+    if (st.backend !== 'indexeddb') {
+      rows += row(false, 'Readings are in a smaller fallback store on this device. ' +
+        'Worth exporting a backup now and then.');
+    }
+
+    /* Framed as something installing gains you, not something the browser failed
+       to do. Nothing is wrong here; there is simply a stronger option.
+
+       How you install depends on the browser, so rather than explaining all of
+       them: Chrome and Edge give us a real prompt, so those users get a button
+       and no instructions at all. iOS has no such API and one reliable gesture,
+       so it gets that one sentence. Everyone else gets a pointer at their own
+       menu. Someone already running the installed app is told the truth, which
+       is that there is nothing left to do. */
+    var installBtn = '';
+    if (st.persisted !== true) {
+      var gain = 'Installing Sage marks your readings permanent, so the browser ' +
+        'will not clear them to reclaim space.';
+
+      if (st.standalone) {
+        rows += row(false, 'Your browser has not marked this data permanent yet. It often does ' +
+          'once Sage has been used for a while. An exported backup is the certain version.');
+      } else if (st.canInstall) {
+        rows += row(false, gain);
+        installBtn = '<button class="btn ghost sm" data-action="install-app">Install Sage</button>';
+      } else if (st.ios) {
+        rows += row(false, gain + ' Tap the share button, then <b>Add to Home Screen</b>.');
+      } else {
+        rows += row(false, gain + ' Look for <b>Install</b> or <b>Add to Dock</b> in your ' +
+          'browser\u2019s menu.');
+      }
+    }
+
+    if (!allArt) {
+      rows += row(false, 'Card artwork saved: <b>' + have + ' of ' + total + '</b>. ' +
+        'Cards you have not opened show their symbol instead of the painting.');
+    }
+
+    var acts = '<div class="actions">' + installBtn +
+      (allArt && !state.offlineArtBusy
+        ? '<button class="btn ghost sm" data-action="offline-clear-art">Remove downloaded artwork</button>'
+        : '<button class="btn ghost sm" data-action="offline-get-art"' +
+            (state.offlineArtBusy ? ' disabled' : '') + '><span id="artDlLabel">' +
+            (state.offlineArtBusy ? 'Downloading\u2026' : 'Download all artwork (about 16 MB)') +
+          '</span></button>') +
+      '</div>';
+
+    /* Names the artwork explicitly: with an Install button beside it, a bare
+       "Optional" could be read as applying to either. */
+    var hint = allArt ? '' :
+      '<p class="hint">Downloading the artwork is optional. Worth doing before a flight, ' +
+      'or a week somewhere with poor signal.</p>';
+
+    return shell(rows + acts + hint);
   }
 
   function viewSettings() {
@@ -2281,6 +2317,13 @@
         });
         break;
 
+      case 'install-app':
+        S.offline.install(function () {
+          state.offlineStatus = null;   /* installing can change persistence */
+          render();
+        });
+        break;
+
       case 'offline-clear-art':
         S.offline.clearArt(function () {
           state.offlineStatus = null;
@@ -2592,7 +2635,10 @@
 
     /* Going offline or coming back changes what the AI buttons should look
        like, and nothing else would prompt a repaint. */
-    if (S.offline && S.offline.onChange) S.offline.onChange(function () { render(); });
+    if (S.offline && S.offline.onChange) S.offline.onChange(function () {
+      state.offlineStatus = null;   /* the cached answer is now stale */
+      render();
+    });
 
     var fy = document.getElementById('footYear');
     if (fy) fy.textContent = String(new Date().getFullYear());
