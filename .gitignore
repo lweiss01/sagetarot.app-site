@@ -15,7 +15,10 @@ Sage backup*.json
 # Distribution zips get rebuilt from the source; no need to publish them
 *.zip
 
+# Developer scaffolding. Excluded from the robocopy in tools/deploy.ps1 too,
+# so it should never arrive here in the first place.
+tools/
+
 # Work-in-progress custom decks stay local and unpublished
 images/minimalist_custom_tarot/
 images/rider_waite_tarot/
-

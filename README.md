@@ -243,7 +243,9 @@ engine, the themes analysis, the study rounds — runs entirely on your machine.
 
 ## Checking it still works
 
-- `test.html` — self test. Verifies deck integrity and spread definitions, runs
+- `tools/test.html` — self test. Not published; `tools/` is excluded from the
+  deploy. Open it from the working copy. Verifies deck integrity and spread
+  definitions, runs
   thousands of randomly generated readings through the engine in both voices
   looking for errors, template leaks and thin output, and checks that plain mode
   never leaks traditional phrasing and always explains Major Arcana, court cards
@@ -257,7 +259,8 @@ engine, the themes analysis, the study rounds — runs entirely on your machine.
 
 ```
 index.html            the app
-test.html             self test
+tools/test.html       self test (not published)
+tools/deploy.ps1      publishes the working copy and pushes it
 css/styles.css        all styling
 js/cards.js           major arcana — traditional voice
 js/cards-minor.js     wands and cups — traditional voice

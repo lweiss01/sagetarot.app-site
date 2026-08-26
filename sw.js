@@ -1,9 +1,9 @@
-/* Sage — https://sagetarot.app
- * Copyright © 2026 Future Proof Works. All rights reserved.
+﻿/* Sage â€” https://sagetarot.app
+ * Copyright Â© 2026 Future Proof Works. All rights reserved.
  * Not licensed for reuse or redistribution. See LICENSE.
  */
 
-/* Sage — service worker.
+/* Sage â€” service worker.
  *
  * Two caches, kept apart on purpose:
  *
@@ -21,7 +21,7 @@
  * Analytics when consented to, always go straight to the network.
  */
 
-var VERSION    = 'v1';
+var VERSION    = 'd1f4340b3118';
 var SHELL      = 'sage-shell-' + VERSION;
 var ART        = 'sage-art-v1';
 

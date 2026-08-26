@@ -54,6 +54,18 @@
     catch (e) { return false; }
   }
 
+  /* Probed once, synchronously. Settings shows a warning when nothing can
+     persist, which is what someone opening index.html straight off disk hits. */
+  var lsOK = (function () {
+    try { localStorage.setItem('sage.test', '1'); localStorage.removeItem('sage.test'); return true; }
+    catch (e) { return false; }
+  })();
+
+  var idbPresent = (function () {
+    try { return typeof indexedDB !== 'undefined' && !!indexedDB; }
+    catch (e) { return false; }
+  })();
+
   /* ---------------- IndexedDB ---------------- */
 
   function idbOpen(done) {
@@ -165,6 +177,38 @@
     idbPut(pairs, function (ok, err) { if (!ok) saveFailed(err); });
   }
 
+  /* ---------------- other tabs ----------------
+     Serving reads from memory has one consequence worth handling: a second tab
+     holds its own copy, taken when it booted. Without this, saving in tab B
+     writes B's stale array over everything tab A has done since, and the reading
+     is gone with no error. The localStorage version never had this problem,
+     because every read went back to disk.
+
+     A storage event fires in every OTHER tab whenever this origin writes, which
+     is why set() writes localStorage synchronously. Union rather than replace:
+     the other tab may hold records this one has never seen, and the reverse.
+     Same rule as hydration, and the same rule the sync merge will use. */
+  function adopt(e) {
+    if (!e.key || e.newValue === null) return;
+    var incoming;
+    try { incoming = JSON.parse(e.newValue); } catch (err) { return; }
+
+    if (e.key === K_READINGS) {
+      mem[K_READINGS] = unionById(mem[K_READINGS], incoming);
+      drawCache = null;
+    } else if (e.key === K_SETTINGS || e.key === K_STUDY) {
+      mem[e.key] = incoming;
+    } else {
+      return;
+    }
+
+    /* So a UI can repaint if it wants to. Nothing is required to listen. */
+    try {
+      window.dispatchEvent(new CustomEvent('sage:store-changed', { detail: { key: e.key } }));
+    } catch (err) {}
+  }
+  if (typeof window !== 'undefined') window.addEventListener('storage', adopt);
+
   /* Persist anything outstanding before the tab goes away. */
   function flushNow() {
     if (flushT) { clearTimeout(flushT); flushT = null; }
@@ -181,6 +225,9 @@
 
   function finishHydrate() {
     hydrated = true;
+    /* Only now is it known whether anything can actually be persisted. Memory
+       alone always works, but it dies with the tab, so that does not count. */
+    S.store.available = idbOK || lsOK;
     var q = waiting; waiting = [];
     q.forEach(function (fn) {
       try { fn(); } catch (e) { console.error('Sage: boot callback failed.', e); }
@@ -193,63 +240,68 @@
     mem[K_STUDY]    = lsGet(K_STUDY, { cards: {}, quizzes: 0 });
   }
 
-  idbOpen(function (handle) {
-    if (!handle) {
-      /* No IndexedDB. Behave exactly like the old localStorage build. */
-      idbOK = false;
-      hydrateFromLocalStorage();
-      return finishHydrate();
-    }
-    db = handle; idbOK = true;
-
-    idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_BACKUP], function (got) {
-      if (!got) { idbOK = false; hydrateFromLocalStorage(); return finishHydrate(); }
-
-      var fresh = got[K_READINGS] === undefined &&
-                  got[K_SETTINGS] === undefined &&
-                  got[K_STUDY]    === undefined;
-
-      if (fresh) {
-        /* First run on this build. Take whatever localStorage holds, and keep an
-           untouched snapshot of it as the rollback path before anything else
-           writes. The snapshot is written once and never overwritten. */
+  /* Kicked off at the very bottom of this file, not here. When IndexedDB throws
+     synchronously (a private window, storage disabled) idbOpen calls back before
+     it returns, and hydration would finish while S.store was still undefined. */
+  function startHydration() {
+    idbOpen(function (handle) {
+      if (!handle) {
+        /* No IndexedDB. Behave exactly like the old localStorage build. */
+        idbOK = false;
         hydrateFromLocalStorage();
-        var seed = {};
-        seed[K_READINGS] = mem[K_READINGS];
-        seed[K_SETTINGS] = mem[K_SETTINGS];
-        seed[K_STUDY]    = mem[K_STUDY];
-        if (got[K_BACKUP] === undefined) {
-          seed[K_BACKUP] = {
-            takenAt: new Date().toISOString(),
-            note: 'Snapshot of localStorage taken before the IndexedDB migration.',
-            readings: mem[K_READINGS],
-            settings: mem[K_SETTINGS],
-            study: mem[K_STUDY]
-          };
-        }
-        idbPut(seed, function (ok, err) {
-          if (!ok) {
-            /* Could not establish the IndexedDB copy. Stay on localStorage
-               rather than running with a store we cannot persist. */
-            console.warn('Sage: falling back to localStorage.', err);
-            idbOK = false;
-          }
-          finishHydrate();
-        });
-        return;
+        return finishHydrate();
       }
+      db = handle; idbOK = true;
 
-      /* Union the two copies rather than trusting IndexedDB alone. A record can
-         legitimately exist only in localStorage: written in the moment before a
-         tab closed, or written by an older build after a rollback. Higher
-         updatedAt wins, and a record with no updatedAt at all loses to one that
-         has been through the migration. */
-      mem[K_READINGS] = unionById(got[K_READINGS], lsGet(K_READINGS, []));
-      mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
-      mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
-      finishHydrate();
+      idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_BACKUP], function (got) {
+        if (!got) { idbOK = false; hydrateFromLocalStorage(); return finishHydrate(); }
+
+        var fresh = got[K_READINGS] === undefined &&
+                    got[K_SETTINGS] === undefined &&
+                    got[K_STUDY]    === undefined;
+
+        if (fresh) {
+          /* First run on this build. Take whatever localStorage holds, and keep an
+             untouched snapshot of it as the rollback path before anything else
+             writes. The snapshot is written once and never overwritten. */
+          hydrateFromLocalStorage();
+          var seed = {};
+          seed[K_READINGS] = mem[K_READINGS];
+          seed[K_SETTINGS] = mem[K_SETTINGS];
+          seed[K_STUDY]    = mem[K_STUDY];
+          if (got[K_BACKUP] === undefined) {
+            seed[K_BACKUP] = {
+              takenAt: new Date().toISOString(),
+              note: 'Snapshot of localStorage taken before the IndexedDB migration.',
+              readings: mem[K_READINGS],
+              settings: mem[K_SETTINGS],
+              study: mem[K_STUDY]
+            };
+          }
+          idbPut(seed, function (ok, err) {
+            if (!ok) {
+              /* Could not establish the IndexedDB copy. Stay on localStorage
+                 rather than running with a store we cannot persist. */
+              console.warn('Sage: falling back to localStorage.', err);
+              idbOK = false;
+            }
+            finishHydrate();
+          });
+          return;
+        }
+
+        /* Union the two copies rather than trusting IndexedDB alone. A record can
+           legitimately exist only in localStorage: written in the moment before a
+           tab closed, or written by an older build after a rollback. Higher
+           updatedAt wins, and a record with no updatedAt at all loses to one that
+           has been through the migration. */
+        mem[K_READINGS] = unionById(got[K_READINGS], lsGet(K_READINGS, []));
+        mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
+        mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
+        finishHydrate();
+      });
     });
-  });
+  }
 
   /* ---------------- tombstones ----------------
      A deleted reading keeps its id and gains deletedAt, so that a delete on one
@@ -263,7 +315,12 @@
   }
 
   S.store = {
-    available: true,   /* memory is always available; persistence may degrade */
+    /* Whether a save will outlive the tab. Settings shows a warning when this
+       is false, so it has to be answerable synchronously, before hydration has
+       finished: callers read it during the first render. Both backends can be
+       probed for existence up front, and finishHydrate() replaces this with
+       what actually turned out to work. */
+    available: lsOK || idbPresent,
 
     /* True once the store is loaded and safe to read. */
     isReady: function () { return hydrated; },
@@ -640,5 +697,7 @@
       ('0' + (d.getMonth() + 1)).slice(-2) + '-' +
       ('0' + d.getDate()).slice(-2);
   };
+
+  startHydration();
 
 })(window.SAGE = window.SAGE || {});
