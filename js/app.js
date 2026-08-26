@@ -2475,24 +2475,33 @@
   if (S.CARDS.length !== 78) {
     console.warn('Sage: expected 78 cards, found ' + S.CARDS.length);
   }
-  S.store.migrate();
 
-  var fy = document.getElementById('footYear');
-  if (fy) fy.textContent = String(new Date().getFullYear());
+  /* The store is IndexedDB backed and loads asynchronously, so nothing may read
+     it until it says it is ready. In practice this is a few milliseconds and
+     resolves before paint. Everything inside runs exactly as it did when the
+     store was synchronous. */
+  S.store.ready(function () {
 
-  /* A card page under /cards/ declares which card it is, so a visitor arriving
-     from a search result lands inside the app looking at that card rather than
-     on a separate page with a button. The URL is rewritten to the canonical
-     in-app one straight away, so everything after this behaves normally. */
-  if (window.SAGE_ROUTE) {
-    var r0 = window.SAGE_ROUTE;
-    if (r0.cardId && S.cardById(r0.cardId)) { state.openCardId = r0.cardId; state.view = 'card'; }
-    else if (r0.view) { state.view = r0.view; }
-    try { history.replaceState({}, '', '/' + hashFor()); } catch (e) {}
-  } else {
-    applyHash();        /* honour a bookmarked or shared URL before first paint */
-  }
+    S.store.migrate();
 
-  render();
+    var fy = document.getElementById('footYear');
+    if (fy) fy.textContent = String(new Date().getFullYear());
+
+    /* A card page under /cards/ declares which card it is, so a visitor arriving
+       from a search result lands inside the app looking at that card rather than
+       on a separate page with a button. The URL is rewritten to the canonical
+       in-app one straight away, so everything after this behaves normally. */
+    if (window.SAGE_ROUTE) {
+      var r0 = window.SAGE_ROUTE;
+      if (r0.cardId && S.cardById(r0.cardId)) { state.openCardId = r0.cardId; state.view = 'card'; }
+      else if (r0.view) { state.view = r0.view; }
+      try { history.replaceState({}, '', '/' + hashFor()); } catch (e) {}
+    } else {
+      applyHash();      /* honour a bookmarked or shared URL before first paint */
+    }
+
+    render();
+
+  });
 
 })(window.SAGE = window.SAGE || {});

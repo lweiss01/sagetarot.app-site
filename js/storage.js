@@ -3,39 +3,280 @@
  * Not licensed for reuse or redistribution. See LICENSE.
  */
 
-/* Sage — persistence. localStorage, with JSON export/import as a backup path. */
+/* Sage — persistence. IndexedDB backed, with JSON export/import as a backup path.
+ *
+ * Why an in-memory copy sits in front of IndexedDB:
+ * IndexedDB is asynchronous and every caller here expects a synchronous answer
+ * (S.store.readings() returns an array, not a promise). So the whole store is
+ * read into memory once at boot, every read is served from that copy, and
+ * writes update memory immediately and persist in the background. The public
+ * API is unchanged from the localStorage version, which is why nothing outside
+ * this file had to be rewritten.
+ *
+ * The one thing callers must respect: nothing may read the store until
+ * hydration finishes. S.store.ready(fn) is the gate, and app.js boots inside it.
+ *
+ * localStorage is still written to as a mirror. It is the rollback path and the
+ * fallback when IndexedDB is unavailable (private windows, disabled storage).
+ * It is capped around 5 MB, so a mirror write that fails is not an error worth
+ * showing as long as the IndexedDB write succeeded.
+ */
 (function (S) {
   'use strict';
 
   var K_READINGS = 'sage.readings.v1';
   var K_SETTINGS = 'sage.settings.v1';
   var K_STUDY    = 'sage.study.v1';
+  var K_BACKUP   = 'sage.backup.pre-idb.v1';   /* untouched snapshot, taken once */
 
-  var drawCache = null;   // memoised draw tally; cleared whenever readings change
+  var DB_NAME = 'sage', DB_VERSION = 1, DB_STORE = 'kv';
 
-  function get(key, fallback) {
+  var mem      = {};      /* the live copy every read is served from */
+  var db       = null;    /* IndexedDB handle, or null when unavailable */
+  var idbOK    = false;
+  var hydrated = false;
+  var waiting  = [];
+  var dirty    = {};
+  var flushT   = null;
+
+  var drawCache = null;   /* memoised draw tally; cleared whenever readings change */
+
+  /* ---------------- localStorage, the mirror and the fallback ---------------- */
+
+  function lsGet(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
     } catch (e) { return fallback; }
   }
-  function set(key, val) {
+  function lsSet(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
-    catch (e) { console.warn('Sage: could not save.', e); return false; }
+    catch (e) { return false; }
+  }
+
+  /* ---------------- IndexedDB ---------------- */
+
+  function idbOpen(done) {
+    var req;
+    try { req = indexedDB.open(DB_NAME, DB_VERSION); }
+    catch (e) { return done(null); }
+    if (!req) return done(null);
+
+    req.onupgradeneeded = function () {
+      var d = req.result;
+      if (!d.objectStoreNames.contains(DB_STORE)) d.createObjectStore(DB_STORE);
+    };
+    req.onsuccess = function () { done(req.result); };
+    req.onerror   = function () { done(null); };
+    req.onblocked = function () { done(null); };
+  }
+
+  function idbGetAll(keys, done) {
+    var out = {}, left = keys.length;
+    if (!left) return done(out);
+    var tx;
+    try { tx = db.transaction(DB_STORE, 'readonly'); }
+    catch (e) { return done(null); }
+    var os = tx.objectStore(DB_STORE);
+    keys.forEach(function (k) {
+      var r = os.get(k);
+      r.onsuccess = function () { out[k] = r.result; if (!--left) done(out); };
+      r.onerror   = function () { out[k] = undefined; if (!--left) done(out); };
+    });
+  }
+
+  function idbPut(pairs, done) {
+    var tx;
+    try { tx = db.transaction(DB_STORE, 'readwrite'); }
+    catch (e) { return done(false, e); }
+    var os = tx.objectStore(DB_STORE), err = null;
+    Object.keys(pairs).forEach(function (k) {
+      try { os.put(pairs[k], k); } catch (e) { err = e; }
+    });
+    tx.oncomplete = function () { done(!err, err); };
+    tx.onerror    = function () { done(false, tx.error); };
+    tx.onabort    = function () { done(false, tx.error); };
+  }
+
+  /* ---------------- save failures are shown, not swallowed ----------------
+     The old code caught a quota exception, logged a warning and returned false,
+     and no caller ever checked the return value. Someone whose storage filled
+     up lost readings silently. This says so instead. Styling is inline so the
+     message cannot itself be broken by a missing stylesheet. */
+
+  var errShown = false;
+  function saveFailed(e) {
+    console.error('Sage: could not save.', e);
+    if (errShown || typeof document === 'undefined' || !document.body) return;
+    errShown = true;
+    var bar = document.createElement('div');
+    bar.setAttribute('role', 'alert');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
+      'background:#7a1f1f;color:#fff;padding:12px 16px;font:14px/1.4 system-ui,sans-serif;' +
+      'display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;';
+    bar.innerHTML =
+      '<span>Sage could not save your last change. Your existing readings are safe. ' +
+      'Export a backup from Settings, then free up space in this browser.</span>' +
+      '<button type="button" style="background:#fff;color:#7a1f1f;border:0;border-radius:4px;' +
+      'padding:6px 12px;font:inherit;font-weight:600;cursor:pointer;">Dismiss</button>';
+    bar.querySelector('button').onclick = function () {
+      bar.remove(); errShown = false;
+    };
+    document.body.appendChild(bar);
+  }
+
+  /* ---------------- read and write through the memory copy ---------------- */
+
+  function get(key, fallback) {
+    var v = mem[key];
+    return (v === undefined || v === null) ? fallback : v;
+  }
+
+  function set(key, val) {
+    mem[key] = val;
+    dirty[key] = true;
+    if (flushT) return true;
+    /* Coalesce: a burst of writes in one interaction becomes one transaction. */
+    flushT = setTimeout(flush, 0);
+    return true;
+  }
+
+  function flush() {
+    flushT = null;
+    var keys = Object.keys(dirty);
+    if (!keys.length) return;
+    dirty = {};
+
+    var pairs = {};
+    keys.forEach(function (k) { pairs[k] = mem[k]; });
+
+    if (idbOK) {
+      idbPut(pairs, function (ok, err) {
+        if (!ok) { saveFailed(err); return; }
+        /* Mirror to localStorage for rollback. A failure here is not fatal,
+           because IndexedDB already holds the authoritative copy. */
+        keys.forEach(function (k) { lsSet(k, pairs[k]); });
+      });
+    } else {
+      var allOK = true;
+      keys.forEach(function (k) { if (!lsSet(k, pairs[k])) allOK = false; });
+      if (!allOK) saveFailed(new Error('localStorage write failed (quota)'));
+    }
+  }
+
+  /* Persist anything outstanding before the tab goes away. */
+  function flushNow() {
+    if (flushT) { clearTimeout(flushT); flushT = null; }
+    flush();
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flushNow();
+    });
+  }
+
+  /* ---------------- hydration ---------------- */
+
+  function finishHydrate() {
+    hydrated = true;
+    var q = waiting; waiting = [];
+    q.forEach(function (fn) {
+      try { fn(); } catch (e) { console.error('Sage: boot callback failed.', e); }
+    });
+  }
+
+  function hydrateFromLocalStorage() {
+    mem[K_READINGS] = lsGet(K_READINGS, []);
+    mem[K_SETTINGS] = lsGet(K_SETTINGS, {});
+    mem[K_STUDY]    = lsGet(K_STUDY, { cards: {}, quizzes: 0 });
+  }
+
+  idbOpen(function (handle) {
+    if (!handle) {
+      /* No IndexedDB. Behave exactly like the old localStorage build. */
+      idbOK = false;
+      hydrateFromLocalStorage();
+      return finishHydrate();
+    }
+    db = handle; idbOK = true;
+
+    idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_BACKUP], function (got) {
+      if (!got) { idbOK = false; hydrateFromLocalStorage(); return finishHydrate(); }
+
+      var fresh = got[K_READINGS] === undefined &&
+                  got[K_SETTINGS] === undefined &&
+                  got[K_STUDY]    === undefined;
+
+      if (fresh) {
+        /* First run on this build. Take whatever localStorage holds, and keep an
+           untouched snapshot of it as the rollback path before anything else
+           writes. The snapshot is written once and never overwritten. */
+        hydrateFromLocalStorage();
+        var seed = {};
+        seed[K_READINGS] = mem[K_READINGS];
+        seed[K_SETTINGS] = mem[K_SETTINGS];
+        seed[K_STUDY]    = mem[K_STUDY];
+        if (got[K_BACKUP] === undefined) {
+          seed[K_BACKUP] = {
+            takenAt: new Date().toISOString(),
+            note: 'Snapshot of localStorage taken before the IndexedDB migration.',
+            readings: mem[K_READINGS],
+            settings: mem[K_SETTINGS],
+            study: mem[K_STUDY]
+          };
+        }
+        idbPut(seed, function (ok, err) {
+          if (!ok) {
+            /* Could not establish the IndexedDB copy. Stay on localStorage
+               rather than running with a store we cannot persist. */
+            console.warn('Sage: falling back to localStorage.', err);
+            idbOK = false;
+          }
+          finishHydrate();
+        });
+        return;
+      }
+
+      mem[K_READINGS] = got[K_READINGS] !== undefined ? got[K_READINGS] : lsGet(K_READINGS, []);
+      mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
+      mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
+      finishHydrate();
+    });
+  });
+
+  /* ---------------- tombstones ----------------
+     A deleted reading keeps its id and gains deletedAt, so that a delete on one
+     device survives a merge with a device that has not seen it yet. Content is
+     dropped, because that is what deleting means, and because a tombstone that
+     carried its AI text would keep the sync payload large forever. Everything
+     that reads the journal filters these out. */
+
+  function live(list) {
+    return list.filter(function (r) { return !r.deletedAt; });
   }
 
   S.store = {
-    available: (function () {
-      try { localStorage.setItem('sage.test', '1'); localStorage.removeItem('sage.test'); return true; }
-      catch (e) { return false; }
-    })(),
+    available: true,   /* memory is always available; persistence may degrade */
+
+    /* True once the store is loaded and safe to read. */
+    isReady: function () { return hydrated; },
+
+    /* Run fn once the store is loaded. Runs immediately if it already is. */
+    ready: function (fn) {
+      if (hydrated) { fn(); return; }
+      waiting.push(fn);
+    },
+
+    /* Where the data actually lives, for the settings screen to report. */
+    backend: function () { return idbOK ? 'indexeddb' : 'localstorage'; },
 
     /* ---- readings ----
        Guest readings live in the same store but are excluded from everything
        that counts: the journal, themes, draw tallies, streaks and accuracy.
        readings() is therefore *yours*; allReadings() is everything. */
     allReadings: function () {
-      var list = get(K_READINGS, []);
+      var list = live(get(K_READINGS, []));
       list.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
       return list;
     },
@@ -50,13 +291,23 @@
       for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
       return null;
     },
+
+    /* Tombstones included. For the sync engine, not for the UI. */
+    allRecordsForSync: function () { return get(K_READINGS, []).slice(); },
+
     clearGuests: function () {
-      var kept = get(K_READINGS, []).filter(function (r) { return !r.guest; });
-      set(K_READINGS, kept);
+      var now = new Date().toISOString();
+      var all = get(K_READINGS, []).map(function (r) {
+        if (r.guest && !r.deletedAt) return tombstone(r, now);
+        return r;
+      });
+      set(K_READINGS, all);
       drawCache = null;
     },
     saveReading: function (rec) {
       var all = get(K_READINGS, []);
+      rec.updatedAt = new Date().toISOString();
+      if (!rec.createdAt) rec.createdAt = rec.date || rec.updatedAt;
       var i = all.findIndex(function (r) { return r.id === rec.id; });
       if (i >= 0) all[i] = rec; else all.push(rec);
       set(K_READINGS, all);
@@ -64,7 +315,10 @@
       return rec;
     },
     deleteReading: function (id) {
-      var all = get(K_READINGS, []).filter(function (r) { return r.id !== id; });
+      var now = new Date().toISOString();
+      var all = get(K_READINGS, []).map(function (r) {
+        return r.id === id ? tombstone(r, now) : r;
+      });
       set(K_READINGS, all);
       drawCache = null;
     },
@@ -153,18 +407,18 @@
     /* ---- settings ---- */
     settings: function () {
       var s = get(K_SETTINGS, {});
-      var dirty = false;
+      var dirtyS = false;
 
       /* The 78 card images now ship in images/, so local is the sensible
          default — it works offline and needs nothing from the network. It falls
          back to Wikimedia per-image if a file is missing. Anyone still carrying
          the old Wikimedia default is moved across once; choosing Wikimedia
          deliberately after that sticks. */
-      if (!s.imageSource) { s.imageSource = 'local'; dirty = true; }
+      if (!s.imageSource) { s.imageSource = 'local'; dirtyS = true; }
       if (!s.imgDefaultV2) {
         if (s.imageSource === 'commons') s.imageSource = 'local';
         s.imgDefaultV2 = true;
-        dirty = true;
+        dirtyS = true;
       }
 
       if (!s.voice) s.voice = 'plain';      // 'plain' | 'trad'
@@ -179,7 +433,7 @@
         set(K_SETTINGS, s);
       }
       if (!s.ai.primary) s.ai.primary = 'anthropic';
-      if (dirty) set(K_SETTINGS, s);
+      if (dirtyS) set(K_SETTINGS, s);
       return s;
     },
     saveSettings: function (s) { set(K_SETTINGS, s); },
@@ -223,11 +477,13 @@
       set(K_SETTINGS, s);
     },
 
-    /* ---- backup ---- */
+    /* ---- backup ----
+       Tombstones are left out. An export is the reader's journal, not the sync
+       log, and nobody wants deleted readings back when they restore. */
     exportAll: function () {
       return JSON.stringify({
         app: 'sage', version: 1, exported: new Date().toISOString(),
-        readings: get(K_READINGS, []),
+        readings: live(get(K_READINGS, [])),
         study: get(K_STUDY, { cards: {}, quizzes: 0 }),
         settings: (function () {
           var s = JSON.parse(JSON.stringify(S.store.settings()));
@@ -242,14 +498,16 @@
     importAll: function (json, merge) {
       var data = JSON.parse(json);
       if (data.app !== 'sage') throw new Error('That does not look like a Sage backup file.');
+      var incoming = (data.readings || []).map(stamp);
+
       if (merge) {
         var existing = get(K_READINGS, []);
         var ids = {};
         existing.forEach(function (r) { ids[r.id] = 1; });
-        (data.readings || []).forEach(function (r) { if (!ids[r.id]) existing.push(r); });
+        incoming.forEach(function (r) { if (!ids[r.id]) existing.push(r); });
         set(K_READINGS, existing);
       } else {
-        set(K_READINGS, data.readings || []);
+        set(K_READINGS, incoming);
         set(K_STUDY, data.study || { cards: {}, quizzes: 0 });
       }
 
@@ -257,33 +515,35 @@
          image source. API keys are never in the file and whatever keys are set
          on this machine are left alone. */
       if (data.settings) {
-        var live = S.store.settings();
+        var liveS = S.store.settings();
         ['birthDate', 'voice', 'imageSource'].forEach(function (k) {
-          if (typeof data.settings[k] === 'string' && data.settings[k]) live[k] = data.settings[k];
+          if (typeof data.settings[k] === 'string' && data.settings[k]) liveS[k] = data.settings[k];
         });
         if (data.settings.ai && data.settings.ai.primary) {
-          live.ai = live.ai || {};
-          live.ai.primary = data.settings.ai.primary;
+          liveS.ai = liveS.ai || {};
+          liveS.ai.primary = data.settings.ai.primary;
         }
-        set(K_SETTINGS, live);
+        set(K_SETTINGS, liveS);
       }
 
       drawCache = null;
       return true;
     },
     wipe: function () {
-      localStorage.removeItem(K_READINGS);
-      localStorage.removeItem(K_STUDY);
+      set(K_READINGS, []);
+      set(K_STUDY, { cards: {}, quizzes: 0 });
       drawCache = null;
     },
 
-    /* Outcome notes and reading notes used to be two separate boxes asking much
-       the same question. They are one box now, so fold any old outcome text into
-       the note. Runs once at boot; a no-op after that. */
+    /* ---- migrations ---- run once at boot; a no-op after that ---- */
     migrate: function () {
       var all = get(K_READINGS, []);
       var changed = false;
+
       all.forEach(function (r) {
+        /* Outcome notes and reading notes used to be two separate boxes asking
+           much the same question. They are one box now, so fold any old outcome
+           text into the note. */
         if (r.outcome && typeof r.outcome.what === 'string') {
           var extra = r.outcome.what.trim();
           if (extra && (r.note || '').indexOf(extra) < 0) {
@@ -292,6 +552,7 @@
           delete r.outcome.what;
           changed = true;
         }
+
         /* AI readings used to be a single Anthropic string; they are a list of
            runs now, so several providers can each have one. */
         if (typeof r.ai === 'string') {
@@ -303,11 +564,48 @@
           delete r.ai;
           changed = true;
         }
+
+        /* Sync needs to know when a reading last changed, and the old records
+           only carried their creation date. Rather than flattening everything
+           to that, reconstruct the real last-touched time from the timestamps
+           already in the record: when it was rated, and when each AI run ran.
+           Every existing reading has at least one of these, so edit ordering
+           survives the migration instead of being invented on first sync. */
+        if (!r.updatedAt) { r.updatedAt = lastTouched(r); changed = true; }
+        if (!r.createdAt) { r.createdAt = r.date || r.updatedAt; changed = true; }
       });
+
       if (changed) { set(K_READINGS, all); drawCache = null; }
       return changed;
     }
   };
+
+  /* The most recent moment a record can be shown to have changed. */
+  function lastTouched(r) {
+    var t = r.date || '';
+    if (r.outcome && r.outcome.ratedAt && r.outcome.ratedAt > t) t = r.outcome.ratedAt;
+    (r.aiRuns || []).forEach(function (a) { if (a && a.at && a.at > t) t = a.at; });
+    return t || new Date().toISOString();
+  }
+
+  function stamp(r) {
+    if (!r.updatedAt) r.updatedAt = lastTouched(r);
+    if (!r.createdAt) r.createdAt = r.date || r.updatedAt;
+    return r;
+  }
+
+  /* Keep id, dates and the guest flag so ordering and filtering still work;
+     drop the content, which is the part deleting is meant to remove. */
+  function tombstone(r, now) {
+    return {
+      id: r.id,
+      date: r.date,
+      createdAt: r.createdAt || r.date,
+      updatedAt: now,
+      deletedAt: now,
+      guest: !!r.guest
+    };
+  }
 
   S.uid = function () {
     return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
