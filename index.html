@@ -52,9 +52,7 @@
   "isAccessibleForFree": true
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/theme.css">
 
@@ -72,16 +70,16 @@
 
 <script src="js/theme-toggle.js"></script>
 
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-FTYHWRG9RH"></script>
+<!-- Google Analytics — loaded only after consent is granted.
+     Consent Mode alone still fetches gtag.js and sends cookieless pings, which
+     means a visitor who declines has already had their IP sent to Google. This
+     loads nothing at all until the answer is yes, so declining costs Google
+     precisely zero bytes. The only thing given up is Google's modeled data for
+     declining users, which this app has never used. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
 
-  /* Consent has to be declared before config runs, so this is inline rather
-     than in consent.js. Visitors whose timezone looks European start denied
-     until they choose; everyone else starts granted. An explicit stored
-     choice always wins, wherever they are. */
   (function () {
     var eu = true;                    // if the timezone cannot be read, assume it applies
     try {
@@ -95,26 +93,39 @@
     var granted = stored ? (stored === 'granted') : !eu;
     window.SAGE_CONSENT = { eu: eu, stored: stored, granted: granted };
 
-    /* No wait_for_update: that is for sites whose consent arrives later from a
-       separate cookie banner script. Ours is decided synchronously right here,
-       so waiting only delays the first hit and risks losing it. */
-    gtag('consent', 'default', {
-      ad_storage: 'denied',
-      ad_user_data: 'denied',
-      ad_personalization: 'denied',
-      analytics_storage: granted ? 'granted' : 'denied'
-    });
+    var loaded = false;
+
+    /* Injects gtag.js and configures it. Safe to call more than once.
+       consent.js calls this when someone clicks Allow, so analytics starts in
+       that same session rather than waiting for a reload. */
+    window.SAGE_LOAD_GA = function () {
+      if (loaded) return;
+      loaded = true;
+
+      gtag('consent', 'default', {
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'granted'
+      });
+      gtag('js', new Date());
+
+      /* Visit sagetarot.app/?ga_debug=1 to make this session show up in
+         Analytics → Admin → DebugView, which reports within seconds instead of
+         the delay on the normal reports. Debug hits are kept out of the ordinary
+         reports, so this is safe to leave in. */
+      gtag('config', 'G-FTYHWRG9RH', {
+        debug_mode: /[?&]ga_debug=1/.test(location.search)
+      });
+
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-FTYHWRG9RH';
+      document.head.appendChild(s);
+    };
+
+    if (granted) window.SAGE_LOAD_GA();
   })();
-
-  gtag('js', new Date());
-
-  /* Visit sagetarot.app/?ga_debug=1 to make this session show up in
-     Analytics → Admin → DebugView, which reports within seconds instead of
-     the delay on the normal reports. Debug hits are kept out of the ordinary
-     reports, so this is safe to leave in. */
-  gtag('config', 'G-FTYHWRG9RH', {
-    debug_mode: /[?&]ga_debug=1/.test(location.search)
-  });
 </script>
 <script src="js/consent.js" defer></script>
 

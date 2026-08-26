@@ -5,8 +5,10 @@
 
 /* Sage — analytics consent.
  *
- * The default is set inline in index.html, because Google Consent Mode has to
- * hear about it before the tag configures itself. This file only handles the
+ * gtag.js is not in the page by default. index.html decides the starting
+ * position and exposes SAGE_LOAD_GA(), which injects and configures the tag.
+ * Nothing is fetched from Google unless and until that runs, so a visitor who
+ * declines never sends them a request at all. This file only handles the
  * banner and the stored choice.
  *
  * The banner is shown to visitors whose timezone looks European — the EEA and
@@ -33,12 +35,23 @@
     },
     set: function (granted) {
       remember(granted ? 'granted' : 'denied');
+
+      if (granted) {
+        /* Load the tag now rather than on the next page view, so saying yes
+           takes effect in this session. Safe to call more than once. */
+        if (typeof window.SAGE_LOAD_GA === 'function') window.SAGE_LOAD_GA();
+        return;
+      }
+
+      /* Declining is usually a no-op: nothing was ever fetched, so there is
+         nothing to tell. The exception is someone turning it back off in
+         Settings after having allowed it, where the tag is already live. */
       if (typeof window.gtag === 'function') {
         window.gtag('consent', 'update', {
           ad_storage: 'denied',
           ad_user_data: 'denied',
           ad_personalization: 'denied',
-          analytics_storage: granted ? 'granted' : 'denied'
+          analytics_storage: 'denied'
         });
       }
     }

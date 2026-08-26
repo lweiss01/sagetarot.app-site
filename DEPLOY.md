@@ -41,6 +41,25 @@ git push
 
 GitHub Pages redeploys within a minute or so.
 
+### Commit messages in PowerShell
+
+Two rules, both learned the hard way:
+
+**No double quotes inside a double-quoted argument.** PowerShell ends the string
+at the first inner quote and hands the rest to git as filenames, which produces
+a wall of `error: pathspec ... did not match any file(s) known to git`. Same goes
+for `$`, which PowerShell will try to expand, and backticks, which it treats as
+escapes.
+
+**One `-m` per paragraph** rather than embedding line breaks:
+
+```powershell
+git commit -m "Short summary line" -m "The longer explanation, as one paragraph." -m "A second paragraph if needed."
+```
+
+For anything genuinely long, run `git commit` with no `-m` at all — it opens your
+editor and sidesteps the quoting entirely.
+
 ---
 
 ## What must not be deleted
