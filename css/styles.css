@@ -1203,6 +1203,179 @@ a.lib-card:hover{text-decoration:none;}
 .lib-card .thumb,.lib-card .nm,
 .journal-item .q,.journal-item .sub{display:block;}
 
+/* ---------------- your own card meanings ----------------
+   Deliberately not .note-card.personal, which already means "one of your birth
+   or year cards turned up" and would collide. .mine is a different idea: a note
+   you wrote, never a note the app derived. */
+
+.note-card.mine{border-left-color:var(--violet);}
+.note-card.mine h4{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+.mine-scope{
+  font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--violet);font-weight:600;
+}
+
+.mine-section{margin:26px 0 0;max-width:var(--col);}
+.mine-inline{margin-top:12px;}
+
+/* The one affordance that has to be findable without being loud. As a plain
+   quiet button it had a transparent border and muted text, so it had no edge
+   and readers walked straight past it. It borrows the violet the rest of this
+   feature uses: an outline and a hue, still not a filled button competing with
+   "Full card entry". */
+/* .quiet is in the selector on purpose. theme.css loads after this file and
+   re-declares .btn.quiet, so a plain .btn.mine-add ties on specificity and
+   loses on source order — the border landed and the colour silently did not.
+   Matching both classes wins regardless of which file comes last. */
+.btn.quiet.mine-add{
+  background:transparent;
+  color:var(--violet);
+  border-color:var(--violet-soft);
+  font-weight:600;
+  letter-spacing:.06em;
+}
+.btn.quiet.mine-add:hover{
+  color:var(--violet);
+  border-color:var(--violet);
+  background:var(--hover);
+}
+.btn.quiet.mine-add:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+
+.mine-edit{
+  margin-top:12px;padding:14px;max-width:var(--col);
+  background:var(--panel);border:1px solid var(--line);
+  border-left:3px solid var(--violet);border-radius:var(--radius);
+}
+.mine-label{
+  display:block;font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--violet);font-weight:600;margin-bottom:6px;
+}
+.mine-hint{
+  display:block;text-transform:none;letter-spacing:normal;font-size:.78rem;
+  color:var(--muted);font-weight:400;margin-top:4px;
+}
+.mine-box{
+  width:100%;box-sizing:border-box;resize:vertical;
+  font:inherit;font-size:.9rem;line-height:1.5;
+  padding:10px;color:var(--cream);
+  background:var(--ink-2);border:1px solid var(--line);border-radius:var(--radius);
+}
+.mine-box:focus{outline:none;border-color:var(--violet);}
+.mine-oriented{margin-top:12px;}
+.mine-orient-ask{margin-top:12px;}
+.mine-act{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+.mine-act .mine-del{margin-left:auto;color:var(--rose);}
+
+/* ---------------- what changed ---------------- */
+
+.release-card{margin-top:22px;}
+.release-card .notice-msg{display:block;}
+.release-headline{
+  display:block;font-family:var(--serif);font-size:1.12rem;
+  color:var(--cream);margin-bottom:4px;font-weight:500;
+}
+.release-body{display:block;color:var(--muted);}
+
+/* The unread mark. A dot rather than a count: there is only ever one release
+   to catch up on, and "1" invites the question of what the other numbers mean. */
+.new-dot{
+  display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--violet);margin-left:9px;vertical-align:middle;
+}
+
+.release-list{list-style:none;margin:18px 0 0;padding:0;}
+.release-item{
+  padding:16px 0;border-top:1px solid var(--line);
+}
+.release-item:first-child{border-top:0;padding-top:4px;}
+.release-item p{margin:6px 0 10px;color:var(--muted);font-size:.9rem;line-height:1.55;}
+.release-meta{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;}
+.release-meta b{font-family:var(--serif);font-size:1.02rem;color:var(--cream);font-weight:500;}
+.release-ver{
+  font-size:.62rem;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--muted);
+}
+
+/* ---------------- notices ----------------
+   One component for every full-width message the app raises, so a third one
+   does not get invented with its own hardcoded hex the way the first two were.
+
+   Variants say what kind of message it is, not where it sits:
+     --info    something happened that is worth knowing. Nothing is wrong
+     --warn    something needs attention before it becomes a problem
+     --error   something failed
+
+   Placement is a separate axis:
+     --bar     fixed to the bottom of the viewport, dismissible
+     --card    in the normal flow, at the top of a view
+
+   Colour comes from theme tokens, so these adapt to light and dark like the
+   rest of the app. The save-failure bar in storage.js deliberately keeps its
+   inline styles instead of using this: the one message that must survive a
+   missing or broken stylesheet is the one telling you something is broken. */
+
+.notice{
+  display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+  padding:12px 16px;
+  background:var(--panel-2);
+  color:var(--cream);
+  border:1px solid var(--line);
+  border-left:3px solid var(--violet);
+  border-radius:var(--radius);
+  font-size:.88rem;line-height:1.45;
+}
+.notice .notice-msg{flex:1 1 auto;min-width:12ch;}
+.notice .notice-act{display:flex;gap:8px;flex:0 0 auto;}
+
+.notice button{
+  font:inherit;cursor:pointer;border-radius:var(--radius);
+  padding:6px 12px;border:1px solid var(--line-strong);
+  background:transparent;color:var(--cream);
+}
+.notice button.primary{
+  background:var(--accent);color:var(--on-accent);border-color:var(--accent);
+  font-weight:600;
+}
+.notice button:hover{background:var(--hover);}
+.notice button.primary:hover{filter:brightness(1.08);background:var(--accent);}
+
+.notice--info{border-left-color:var(--violet);}
+.notice--warn{border-left-color:var(--amber);}
+.notice--error{border-left-color:var(--rose);}
+
+.notice--info .notice-kind{color:var(--violet);}
+.notice--warn .notice-kind{color:var(--amber);}
+.notice--error .notice-kind{color:var(--rose);}
+.notice .notice-kind{
+  display:block;font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;
+  font-weight:600;margin-bottom:4px;
+}
+
+.notice--bar{
+  position:fixed;left:0;right:0;bottom:0;z-index:9998;
+  border-left:0;border-right:0;border-bottom:0;
+  border-top:3px solid var(--violet);
+  border-radius:0;
+  justify-content:center;
+  box-shadow:0 -2px 14px rgba(0,0,0,.18);
+}
+.notice--bar.notice--warn{border-top-color:var(--amber);}
+.notice--bar.notice--error{border-top-color:var(--rose);}
+.notice--bar .notice-msg{flex:0 1 auto;min-width:0;}
+
+.notice--card{
+  margin:0 0 22px;max-width:var(--col);
+  align-items:flex-start;
+}
+.notice--card .notice-act{padding-top:2px;}
+
+@media (max-width:560px){
+  .notice{align-items:flex-start;}
+  .notice--bar{justify-content:flex-start;}
+  .notice .notice-act{width:100%;}
+  .notice .notice-act button{flex:1 1 auto;}
+}
+
 /* ---------------- responsive ---------------- */
 
 @media (max-width:1000px){

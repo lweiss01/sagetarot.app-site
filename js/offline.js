@@ -205,17 +205,18 @@
   function offerUpdate(worker) {
     if (document.querySelector('.sage-update-bar')) return;
     var bar = document.createElement('div');
-    bar.className = 'sage-update-bar';
+    /* .notice carries the colour and layout now, from theme tokens, so this
+       adapts to light and dark instead of being a hardcoded #2b2f42 that
+       disappeared into the dark theme's own surfaces. The class name stays for
+       the querySelector guard above and for the tests. */
+    bar.className = 'sage-update-bar notice notice--info notice--bar';
     bar.setAttribute('role', 'status');
-    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;' +
-      'background:#2b2f42;color:#fff;padding:12px 16px;font:14px/1.4 system-ui,sans-serif;' +
-      'display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;';
     bar.innerHTML =
-      '<span>A new version of Sage is ready.</span>' +
-      '<button type="button" data-act="reload" style="background:#fff;color:#2b2f42;border:0;' +
-      'border-radius:4px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer;">Reload</button>' +
-      '<button type="button" data-act="later" style="background:transparent;color:#fff;' +
-      'border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:6px 12px;font:inherit;cursor:pointer;">Later</button>';
+      '<span class="notice-msg">A new version of Sage is ready.</span>' +
+      '<span class="notice-act">' +
+      '<button type="button" class="primary" data-act="reload">Reload</button>' +
+      '<button type="button" data-act="later">Later</button>' +
+      '</span>';
 
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]');

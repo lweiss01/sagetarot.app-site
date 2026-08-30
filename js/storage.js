@@ -27,6 +27,7 @@
   var K_READINGS = 'sage.readings.v1';
   var K_SETTINGS = 'sage.settings.v1';
   var K_STUDY    = 'sage.study.v1';
+  var K_MEANINGS = 'sage.meanings.v1';
   var K_BACKUP   = 'sage.backup.pre-idb.v1';   /* untouched snapshot, taken once */
 
   var DB_NAME = 'sage', DB_VERSION = 1, DB_STORE = 'kv';
@@ -212,6 +213,10 @@
     if (e.key === K_READINGS) {
       mem[K_READINGS] = unionById(mem[K_READINGS], incoming);
       drawCache = null;
+    } else if (e.key === K_MEANINGS) {
+      /* Same union rule as readings: the other tab may hold a meaning this one
+         has never seen, and the reverse. */
+      mem[K_MEANINGS] = unionById(mem[K_MEANINGS], incoming);
     } else if (e.key === K_SETTINGS || e.key === K_STUDY) {
       mem[e.key] = incoming;
     } else {
@@ -254,6 +259,7 @@
     mem[K_READINGS] = lsGet(K_READINGS, []);
     mem[K_SETTINGS] = lsGet(K_SETTINGS, {});
     mem[K_STUDY]    = lsGet(K_STUDY, { cards: {}, quizzes: 0 });
+    mem[K_MEANINGS] = lsGet(K_MEANINGS, []);
   }
 
   /* Kicked off at the very bottom of this file, not here. When IndexedDB throws
@@ -269,7 +275,7 @@
       }
       db = handle; idbOK = true;
 
-      idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_BACKUP], function (got) {
+      idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_MEANINGS, K_BACKUP], function (got) {
         if (!got) { idbOK = false; hydrateFromLocalStorage(); return finishHydrate(); }
 
         var fresh = got[K_READINGS] === undefined &&
@@ -285,6 +291,7 @@
           seed[K_READINGS] = mem[K_READINGS];
           seed[K_SETTINGS] = mem[K_SETTINGS];
           seed[K_STUDY]    = mem[K_STUDY];
+          seed[K_MEANINGS] = mem[K_MEANINGS];
           if (got[K_BACKUP] === undefined) {
             seed[K_BACKUP] = {
               takenAt: new Date().toISOString(),
@@ -314,6 +321,7 @@
         mem[K_READINGS] = unionById(got[K_READINGS], lsGet(K_READINGS, []));
         mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
         mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
+        mem[K_MEANINGS] = unionById(got[K_MEANINGS], lsGet(K_MEANINGS, []));
         finishHydrate();
       });
     });
@@ -483,6 +491,90 @@
       set(K_STUDY, st);
     },
 
+    /* ---- your own card meanings ----
+       Additive, never a replacement: the shipped meaning is untouched and the
+       engine never learns this exists. Deleting a note gives the original app
+       back exactly.
+
+       The id is DERIVED from the card and the orientation, not from S.uid().
+       A random id would give the same card two records on two devices, and the
+       merge would keep both — so a meaning written on the laptop and edited on
+       the phone would come back as two meanings for The Tower with no way to
+       tell which is which. Deriving it makes them collide, and last-write-wins
+       resolves it the same way it resolves a reading. */
+
+    MEANING_MAX: 2000,
+
+    meaningId: function (cardId, orientation) {
+      return 'm:' + cardId + ':' + (orientation || 'any');
+    },
+
+    meanings: function () {
+      return live(get(K_MEANINGS, []));
+    },
+
+    /* Tombstones included. For the sync engine, not for the UI. */
+    allMeaningsForSync: function () { return get(K_MEANINGS, []).slice(); },
+
+    meaningCount: function () { return S.store.meanings().length; },
+
+    /* The orientation-specific note wins over the one written for both. */
+    meaningFor: function (cardId, reversed) {
+      var all = S.store.meanings();
+      var want = reversed ? 'reversed' : 'upright';
+      var specific = null, any = null;
+      all.forEach(function (m) {
+        if (m.cardId !== cardId) return;
+        if (m.orientation === want) specific = m;
+        else if (m.orientation === 'any') any = m;
+      });
+      return specific || any || null;
+    },
+
+    /* Every meaning written for one card, whatever its orientation. */
+    meaningsForCard: function (cardId) {
+      return S.store.meanings().filter(function (m) { return m.cardId === cardId; });
+    },
+
+    /* Empty text writes a tombstone rather than storing an empty string, so
+       clearing the box on one device clears it on the other rather than losing
+       to the older non-empty record on merge. */
+    saveMeaning: function (cardId, orientation, text) {
+      orientation = orientation || 'any';
+      var id = S.store.meaningId(cardId, orientation);
+      var now = new Date().toISOString();
+      var body = String(text == null ? '' : text).trim().slice(0, S.store.MEANING_MAX);
+      var all = get(K_MEANINGS, []);
+      var i = all.findIndex(function (m) { return m.id === id; });
+
+      if (!body) {
+        if (i < 0) return null;                       /* nothing to clear */
+        all[i] = { id: id, cardId: cardId, orientation: orientation,
+                   createdAt: all[i].createdAt || now, updatedAt: now, deletedAt: now };
+        set(K_MEANINGS, all);
+        return null;
+      }
+
+      var rec = {
+        id: id, cardId: cardId, orientation: orientation, text: body,
+        createdAt: (i >= 0 && all[i].createdAt) || now,
+        updatedAt: now, deletedAt: null
+      };
+      if (i >= 0) all[i] = rec; else all.push(rec);
+      set(K_MEANINGS, all);
+      return rec;
+    },
+
+    deleteMeaning: function (id) {
+      var now = new Date().toISOString();
+      var all = get(K_MEANINGS, []).map(function (m) {
+        if (m.id !== id || m.deletedAt) return m;
+        return { id: m.id, cardId: m.cardId, orientation: m.orientation,
+                 createdAt: m.createdAt, updatedAt: now, deletedAt: now };
+      });
+      set(K_MEANINGS, all);
+    },
+
     /* ---- settings ---- */
     settings: function () {
       var s = get(K_SETTINGS, {});
@@ -529,6 +621,22 @@
     markWelcomed: function () {
       var s = S.store.settings();
       s.welcomed = new Date().toISOString();
+      /* Someone arriving for the first time has nothing to catch up on, so they
+         start level with the current release rather than being told what is new
+         about an app they have never seen. They will get the next one. */
+      if (S.RELEASES && S.RELEASES[0]) s.seenRelease = S.RELEASES[0].version;
+      set(K_SETTINGS, s);
+    },
+
+    /* Acknowledge the current release. Called both by dismissing the card and
+       by opening What's new, because a reader who has just read the notes
+       should not still be looking at an unread dot. */
+    markReleaseSeen: function () {
+      var r = (S.RELEASES && S.RELEASES[0]) ? S.RELEASES[0] : null;
+      if (!r) return;
+      var s = S.store.settings();
+      if (s.seenRelease === r.version) return;
+      s.seenRelease = r.version;
       set(K_SETTINGS, s);
     },
     noteExport: function () {
@@ -561,8 +669,9 @@
        log, and nobody wants deleted readings back when they restore. */
     exportAll: function () {
       return JSON.stringify({
-        app: 'sage', version: 1, exported: new Date().toISOString(),
+        app: 'sage', version: 2, exported: new Date().toISOString(),
         readings: live(get(K_READINGS, [])),
+        meanings: live(get(K_MEANINGS, [])),
         study: get(K_STUDY, { cards: {}, quizzes: 0 }),
         settings: (function () {
           var s = JSON.parse(JSON.stringify(S.store.settings()));
@@ -579,15 +688,23 @@
       if (data.app !== 'sage') throw new Error('That does not look like a Sage backup file.');
       var incoming = (data.readings || []).map(stamp);
 
+      /* Absent in a version 1 backup, which must keep importing unchanged. */
+      var incomingM = (data.meanings || []).filter(function (m) { return m && m.id; });
+
       if (merge) {
         var existing = get(K_READINGS, []);
         var ids = {};
         existing.forEach(function (r) { ids[r.id] = 1; });
         incoming.forEach(function (r) { if (!ids[r.id]) existing.push(r); });
         set(K_READINGS, existing);
+        /* Meanings merge by the same rule the sync engine will use, rather than
+           first-one-wins: these are edited in place, so the later note is the
+           one the reader means to keep. */
+        if (incomingM.length) set(K_MEANINGS, unionById(get(K_MEANINGS, []), incomingM));
       } else {
         set(K_READINGS, incoming);
         set(K_STUDY, data.study || { cards: {}, quizzes: 0 });
+        set(K_MEANINGS, incomingM);
       }
 
       /* Restore the preferences that travel in a backup — birth date, voice,
@@ -611,6 +728,7 @@
     wipe: function () {
       set(K_READINGS, []);
       set(K_STUDY, { cards: {}, quizzes: 0 });
+      set(K_MEANINGS, []);
       drawCache = null;
     },
 

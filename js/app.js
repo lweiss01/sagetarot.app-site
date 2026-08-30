@@ -195,6 +195,7 @@
   var ownHashChange = false;
 
   function go(view, opts) {
+    meaningCloseAll();
     state.view = view;
     if (opts && opts.readingId) state.openReadingId = opts.readingId;
     if (opts && opts.cardId) state.openCardId = opts.cardId;
@@ -210,6 +211,7 @@
 
   window.addEventListener('hashchange', function () {
     if (ownHashChange) { ownHashChange = false; return; }
+    meaningCloseAll();
     applyHash();
     window.scrollTo(0, 0);
     render();
@@ -734,6 +736,8 @@
       h += '</div>' +
         '<div class="look-closer"><b>' + esc(symLabel('Look closer', card)) + '</b>' +
           esc(symText(card)) + '</div>' +
+        meaningBlock(card, e.reversed) +
+        meaningEditor(card, e.reversed, true) +
         '<div style="margin-top:14px"><button class="btn quiet sm" data-action="open-card" data-id="' + card.id + '">Full card entry →</button></div>' +
         '</div></div>';
     });
@@ -1288,6 +1292,124 @@
       esc(label) + '</button>';
   }
 
+  /* ================= your own card meanings =================
+
+     One component, three call sites: the card entry page, the Card by Card
+     block in a reading, and eventually a bulk editor in Settings. It knows
+     nothing about which view it is in, which is what keeps the third one a
+     call site rather than a rewrite.
+
+     Additive only. The shipped meaning above it never changes, the keyword
+     chips never change, and engine.js never learns this exists. */
+
+  /* Which editors are open, by card id. The editor is closed everywhere until
+     the reader asks for it: a box already full of text, sitting open on every
+     card, reads as unsaved work and buries the note it is showing. */
+  function meaningOpen(cardId, set_) {
+    state.meaningOpen = state.meaningOpen || {};
+    if (set_ === undefined) return !!state.meaningOpen[cardId];
+    if (set_) state.meaningOpen[cardId] = true; else delete state.meaningOpen[cardId];
+    return set_;
+  }
+
+  /* Leaving a view abandons whatever was open. Without this an editor opened on
+     one screen is still open when the same card is reached from another. */
+  function meaningCloseAll() { state.meaningOpen = {}; }
+
+  /* The read-only block, shown wherever a meaning exists. */
+  function meaningBlock(card, reversed, showAll) {
+    function one(m) {
+      if (!m) return '';
+      var scope = m.orientation === 'any' ? '' :
+        ' <span class="mine-scope">when reversed</span>';
+      return '<div class="note-card mine"><h4>Your meaning' + scope + '</h4>' +
+        '<p>' + esc(m.text) + '</p></div>';
+    }
+    if (!showAll) return one(S.store.meaningFor(card.id, reversed));
+
+    /* The card entry page has no orientation context, so it shows whatever has
+       been written: the general note, and the reversed one if there is one. */
+    var any = null, rev = null;
+    S.store.meaningsForCard(card.id).forEach(function (m) {
+      if (m.orientation === 'any') any = m;
+      else if (m.orientation === 'reversed') rev = m;
+    });
+    return one(any) + one(rev);
+  }
+
+  /* The editor. Closed by default in both places, opened by an explicit
+     button, so the page shows what you wrote rather than a form.
+
+     BOTH textareas are always rendered, and the reversed one is hidden with the
+     hidden attribute rather than left out of the markup. That is not a style
+     choice. The reveal used to re-render the whole view, which rebuilt the
+     editor from the store — where nothing was saved yet — and silently threw
+     away whatever had been typed into the first box. Toggling visibility on
+     markup that already exists cannot lose anything. */
+  function meaningEditor(card, reversed, compact) {
+    var id = card.id;
+    var any = null, rev = null;
+    S.store.meaningsForCard(id).forEach(function (m) {
+      if (m.orientation === 'any') any = m;
+      else if (m.orientation === 'reversed') rev = m;
+    });
+
+    if (!meaningOpen(id)) {
+      return '<div class="mine-inline">' +
+        '<button class="btn quiet sm mine-add" data-action="meaning-open" data-id="' + esc(id) + '">' +
+        ((any || rev) ? 'Edit your meaning' : '+ Add your meaning') + '</button></div>';
+    }
+
+    var rows = compact ? 3 : 4;
+    var h = '<div class="mine-edit" data-card="' + esc(id) + '">' +
+      '<label class="mine-label" for="mine-' + esc(id) + '">Your meaning' +
+      '<span class="mine-hint">Only you see this. It never replaces the meaning above.</span></label>' +
+      '<textarea id="mine-' + esc(id) + '" class="mine-box" rows="' + rows + '" ' +
+      'maxlength="' + S.store.MEANING_MAX + '" data-role="mine-any" ' +
+      'placeholder="What this card means when it turns up for you.">' +
+      esc(any ? any.text : '') + '</textarea>';
+
+    h += '<div class="mine-oriented"' + (rev ? '' : ' hidden') + '>' +
+      '<label class="mine-label" for="mine-o-' + esc(id) + '">When reversed' +
+      '<span class="mine-hint">Used instead of the note above when the card comes up reversed.</span></label>' +
+      '<textarea id="mine-o-' + esc(id) + '" class="mine-box" rows="3" ' +
+      'maxlength="' + S.store.MEANING_MAX + '" data-role="mine-oriented" data-orientation="reversed" ' +
+      'placeholder="What it means for you specifically when it is reversed.">' +
+      esc(rev ? rev.text : '') + '</textarea></div>';
+
+    if (!rev) {
+      h += '<div class="mine-orient-ask">' +
+        '<button class="btn quiet sm" data-action="meaning-orient" data-id="' + esc(id) + '">' +
+        'Reads differently reversed?</button></div>';
+    }
+
+    h += '<div class="mine-act">' +
+      '<button class="btn sm" data-action="meaning-save" data-id="' + esc(id) + '">Save</button>' +
+      '<button class="btn quiet sm" data-action="meaning-cancel" data-id="' + esc(id) + '">Cancel</button>' +
+      ((any || rev)
+        ? '<button class="btn quiet sm mine-del" data-action="meaning-clear" data-id="' + esc(id) + '">Delete</button>'
+        : '') +
+      '</div></div>';
+    return h;
+  }
+
+  /* Reads whatever is on screen for this card and writes it. Both boxes are
+     saved together, so one Save does what the reader expects. */
+  function meaningSave(cardId) {
+    var root = document.querySelector('.mine-edit[data-card="' + cardId + '"]');
+    if (!root) return;
+    var any = root.querySelector('[data-role="mine-any"]');
+    var ori = root.querySelector('[data-role="mine-oriented"]');
+    S.store.saveMeaning(cardId, 'any', any ? any.value : '');
+    /* Saved even when hidden: an empty hidden box clears a reversed note that
+       is no longer wanted, and a visible one saves what was typed. */
+    if (ori) S.store.saveMeaning(cardId, 'reversed', ori.value);
+    meaningOpen(cardId, false);
+    track('meaning_saved');
+    toast('Saved.');
+    render();
+  }
+
   function viewCard() {
     var c = S.cardById(state.openCardId);
     if (!c) return '<div class="wrap view"><div class="empty"><h3>Card not found.</h3></div></div>';
@@ -1371,6 +1493,9 @@
     for (var n = 0; n < S.CARDS.length; n++) if (S.CARDS[n].id === c.id) { idx = n; break; }
     var prev = idx > 0 ? S.CARDS[idx - 1] : null;
     var next = idx >= 0 && idx < S.CARDS.length - 1 ? S.CARDS[idx + 1] : null;
+
+    /* Your own meaning, under everything the app has to say about the card. */
+    h += '<div class="mine-section">' + meaningBlock(c, false, true) + meaningEditor(c, false, false) + '</div>';
 
     h += '<nav class="card-prevnext">' +
       (prev ? '<a href="#/card/' + cardSlug(prev) + '" data-action="open-card" data-id="' + prev.id + '">← ' +
@@ -1783,6 +1908,20 @@
         'alongside the built-in reading.</p></div>';
     }
 
+    /* Says less as things get better, like the offline panel: this only
+       appears once there is both a key to send with and a note to send. */
+    if (configured.length && S.store.meaningCount()) {
+      var sIM = S.store.settings();
+      h += '<label class="field ai-own-notes"><span class="lab">Your own card meanings</span>' +
+        '<select id="aiOwnNotes">' +
+        '<option value="off"' + (sIM.aiIncludeMeanings ? '' : ' selected') + '>Keep them on this device</option>' +
+        '<option value="on"' + (sIM.aiIncludeMeanings ? ' selected' : '') + '>Include them in AI readings</option>' +
+        '</select><span class="hint">Off by default. Turned on, the notes you have written for the cards ' +
+        'in a spread are sent with it, and the reading is asked to weigh them against the traditional ' +
+        'meanings rather than replace them. You have written ' + S.store.meaningCount() +
+        (S.store.meaningCount() === 1 ? ' note' : ' notes') + ' so far.</span></label>';
+    }
+
     return h + '</div></div>';
   }
 
@@ -1986,6 +2125,8 @@
         '<div class="actions"><button class="btn ghost sm" data-action="save-settings">Save</button></div>' +
       '</div>' +
 
+      whatsNewPanel() +
+
       '<div class="pair-2-1">' + privacyPanel() + supportPanel() + '</div>' +
 
       '</div></div>';
@@ -1993,31 +2134,10 @@
 
   /* ================= AI deepening ================= */
 
-  function readingToPrompt(rec) {
-    var sp = S.getSpread(rec.spreadId);
-    var lines = rec.draws.map(function (d) {
-      var pos = null;
-      sp.positions.forEach(function (p) { if (p.id === d.positionId) pos = p; });
-      var c = S.cardById(d.cardId);
-      return '- ' + pos.name + ' (' + pos.q + '): ' + c.name + (d.reversed ? ' — REVERSED' : ' — upright');
-    }).join('\n');
-
-    var topic = S.getTopic(rec.topic);
-    return 'You are an experienced, grounded tarot reader. Write an interpretation of this spread.\n\n' +
-      'Spread: ' + sp.name + '\n' +
-      (rec.question ? 'Question: ' + rec.question + '\n' : 'No question was stated.\n') +
-      (topic && topic.suits ? 'Area of life: ' + topic.label + '\n' : '') +
-      '\nCards drawn:\n' + lines + '\n\n' +
-      'Write 4–6 paragraphs of flowing prose. Be specific to these exact cards in these exact positions and to how they ' +
-      'interact with each other — do not simply list card meanings one by one. Take reversals seriously as blocked, ' +
-      'internalised or delayed energy. Be warm but unsentimental, and be willing to say something the reader might not ' +
-      'want to hear. Do not use headings, bullet points, or markdown. End with one concrete thing to do. ' +
-      'Do not preface the reading with any introduction about yourself.' +
-      (S.voice() === 'plain'
-        ? ' Write in plain, everyday English for someone fairly new to tarot. Explain any tarot term the first time you use it. ' +
-          'Avoid mystical or fortune-teller phrasing, and show your reasoning rather than just asserting things.'
-        : '');
-  }
+  /* readingToPrompt and ownNotesBlock now live in ai.js, next to comparePrompt.
+     All three build prompts, and putting them together is what lets the self
+     test exercise the real prompt — including the guard that keeps your own
+     card meanings out of it — without booting the whole app. */
 
   function aiDeepen(rec) {
     var primary = S.primaryProvider();
@@ -2026,7 +2146,7 @@
 
     track('ai_deepen', { provider: primary.id });
     state.aiBusy = true; render();
-    S.askProvider(primary.id, readingToPrompt(rec))
+    S.askProvider(primary.id, S.readingToPrompt(rec))
       .then(function (run) {
         var fresh = S.store.reading(rec.id) || rec;
         fresh.aiRuns = (fresh.aiRuns || []).filter(function (r) { return r.provider !== run.provider; }).concat([run]);
@@ -2050,7 +2170,7 @@
     state.aiBusy = true; render();
     toast('Asking ' + providers.length + ' models…');
 
-    S.convene(readingToPrompt(rec))
+    S.convene(S.readingToPrompt(rec))
       .then(function (runs) {
         var fresh = S.store.reading(rec.id) || rec;
         fresh.aiRuns = runs;
@@ -2331,6 +2451,51 @@
         });
         break;
 
+      case 'release-dismiss':
+        S.store.markReleaseSeen();
+        state.releaseDismissed = true;
+        render(); break;
+      case 'release-go': {
+        var rl = S.latestRelease();
+        S.store.markReleaseSeen();
+        state.releaseDismissed = true;
+        if (rl && rl.link) location.hash = rl.link; else render();
+        break;
+      }
+      case 'release-open-link':
+        location.hash = el.getAttribute('data-href'); break;
+
+      case 'meaning-open':
+        meaningOpen(el.getAttribute('data-id'), true); render(); break;
+
+      /* Deliberately no render: the reversed box is already in the page, and
+         re-rendering here is exactly what used to discard unsaved typing. */
+      case 'meaning-orient': {
+        var mo = document.querySelector('.mine-edit[data-card="' + el.getAttribute('data-id') + '"]');
+        if (mo) {
+          var box = mo.querySelector('.mine-oriented');
+          if (box) {
+            box.hidden = false;
+            var ta = box.querySelector('textarea');
+            if (ta) ta.focus();
+          }
+          var ask = mo.querySelector('.mine-orient-ask');
+          if (ask) ask.remove();
+        }
+        break;
+      }
+      case 'meaning-cancel':
+        meaningOpen(el.getAttribute('data-id'), false); render(); break;
+      case 'meaning-save': meaningSave(el.getAttribute('data-id')); break;
+      case 'meaning-clear': {
+        var mk = el.getAttribute('data-id');
+        S.store.saveMeaning(mk, 'any', '');
+        S.store.saveMeaning(mk, 'reversed', '');
+        meaningOpen(mk, false);
+        toast('Your meaning was removed.');
+        render(); break;
+      }
+
       case 'ai-deepen': aiDeepen(currentRecord()); break;
       case 'ai-council': aiCouncil(currentRecord()); break;
       case 'ai-tab': state.aiTab = parseInt(el.getAttribute('data-i'), 10); render(); break;
@@ -2382,6 +2547,8 @@
         });
         var pr = document.getElementById('aiPrimary');
         if (pr) s.ai.primary = pr.value;
+        var own = document.getElementById('aiOwnNotes');
+        if (own) s.aiIncludeMeanings = own.value === 'on';
 
         if (vo) s.voice = vo.value;
         if (bd) {
@@ -2567,13 +2734,95 @@
       case 'settings': html = viewSettings(); break;
       default:         html = viewDraw();
     }
-    app.innerHTML = html;
+    app.innerHTML = releaseCardHTML() + html;
     syncNav();
     afterRender();
     trackView(state.view);
   }
 
+  /* ================= what changed =================
+
+     Two ways of saying it, deliberately different in weight:
+
+       the badge   every release, quiet, in Settings. Never interrupts
+       the card    only a release marked notable, once, dismissible
+
+     Both features in this pass live in a corner of the app someone has to go
+     looking for, which is the whole reason the card exists: a feature nobody
+     is told about is a feature nobody uses. Sparingly, though. A card on every
+     deploy is one people learn to dismiss without reading. */
+
+  function releaseCardHTML() {
+    var r = S.latestRelease && S.latestRelease();
+    if (!r || !r.notable) return '';
+    if (!S.releaseUnseen || !S.releaseUnseen()) return '';
+    /* Someone still being welcomed has nothing to catch up on. */
+    if (S.store.isFirstRun()) return '';
+    if (state.releaseDismissed) return '';
+
+    return '<div class="wrap"><div class="notice notice--info notice--card release-card">' +
+      '<span class="notice-msg">' +
+        '<span class="notice-kind">New in Sage</span>' +
+        '<b class="release-headline">' + esc(r.headline) + '</b>' +
+        '<span class="release-body">' + esc(r.body) + '</span>' +
+      '</span>' +
+      '<span class="notice-act">' +
+        (r.link ? '<button type="button" class="primary" data-action="release-go">' +
+          esc(r.linkLabel || 'Take a look') + '</button>' : '') +
+        '<button type="button" data-action="release-dismiss">Dismiss</button>' +
+      '</span></div></div>';
+  }
+
+  /* The dot clears when the notes have actually been looked at, not merely when
+     Settings was opened — the panel sits below several others and someone who
+     came to paste an API key has not read anything. Where IntersectionObserver
+     is missing, reaching Settings at all is close enough. */
+  function watchWhatsNew() {
+    var el = document.querySelector('.whats-new');
+    if (!el || !S.releaseUnseen || !S.releaseUnseen()) return;
+
+    if (typeof IntersectionObserver !== 'function') {
+      S.store.markReleaseSeen();
+      return;
+    }
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        seen.disconnect();
+        S.store.markReleaseSeen();
+        var dot = el.querySelector('.new-dot');
+        if (dot) dot.remove();
+      });
+    }, { threshold: 0.4 });
+    seen.observe(el);
+  }
+
+  /* The full list, for the Settings panel. */
+  function whatsNewPanel() {
+    var list = S.RELEASES || [];
+    if (!list.length) return '';
+    var unseen = S.releaseUnseen && S.releaseUnseen();
+
+    var h = '<div class="panel wide whats-new"><h3>What\'s new' +
+      (unseen ? '<span class="new-dot" aria-label="unread"></span>' : '') + '</h3>' +
+      '<p class="panel-lead">Everything that has changed, newest first. Nothing here is sent ' +
+      'anywhere: these notes ship with the app itself.</p><ol class="release-list">';
+
+    list.forEach(function (r) {
+      h += '<li class="release-item">' +
+        '<div class="release-meta"><b>' + esc(r.headline) + '</b>' +
+        '<span class="release-ver">' + esc(r.version) + ' · ' + esc(r.date) + '</span></div>' +
+        '<p>' + esc(r.body) + '</p>' +
+        (r.link ? '<button class="btn quiet sm" data-action="release-open-link" data-href="' +
+          esc(r.link) + '">' + esc(r.linkLabel || 'Take a look') + '</button>' : '') +
+        '</li>';
+    });
+
+    return h + '</ol></div>';
+  }
+
   function afterRender() {
+    watchWhatsNew();
     var ls = document.getElementById('libSearch');
     if (ls) {
       ls.addEventListener('input', function () {

@@ -35,6 +35,7 @@
       pentacles:'Pentacles in a work question is the material reality of it: pay, security, hours, commute, your health, and whether the numbers actually work. Pentacles here asks you to stop discussing the job in the abstract.'
     },
     majorHeavy:'A lot of Major Arcana in a work question usually means this is not really about the job. It is about a larger direction your working life is taking, and this particular role is just where it happens to be showing up.',
+    majorSolo:'One Major Arcana card on its own, in a work question, is not describing a task or a colleague. It is describing the direction your working life is taking, and this card is the shape of it. Read it as being about the arc rather than about Tuesday.',
     courtHeavy:'A lot of court cards in a work question means people are the deciding factor here, not merit and not process. Work out who each of these cards is before you plan anything.',
     reversedHeavy:'Heavy reversal in a work question usually means you have already decided something and have not said it out loud yet — often to yourself first.',
     advice:'Put a date on the next concrete step at work: a conversation booked, an application sent, a number named. Work questions stall on vagueness more than on anything else.' },
@@ -49,11 +50,12 @@
       pentacles:'Pentacles in a relationship question is the practical fabric of it: money, living arrangements, time, and who actually does what. Unglamorous, and the thing most relationships actually founder on.'
     },
     majorHeavy:'A lot of Major Arcana in a relationship question usually means this connection is doing something bigger in your life than its day-to-day suggests. It is tangled up with how you see yourself.',
+    majorSolo:'One Major Arcana card on its own, in a relationship question, is pointing at what this connection is doing in your life rather than at anything either of you said this week. Read it as the theme the relationship keeps returning to.',
     courtHeavy:'A lot of court cards means there are more people in this than the two of you — family, an ex, friends with opinions. Somebody else is in the picture.',
     reversedHeavy:'Heavy reversal in a relationship question usually means things are being felt and not said. All the material is there; none of it is out loud.',
     advice:'Say one true thing to the other person this week. Relationship spreads almost never resolve through more thinking on your own.' },
 
-  { id:'money', label:'Money', chip:'Money',
+  { id:'money', label:'Money and security', chip:'Money',
     blurb:'Income, debt, a purchase, security, a financial decision.',
     frame:'You marked this as a question about money, so read the cards as describing both your actual financial situation and your relationship to it — what you have, what you are afraid of, and what you keep not looking at.',
     suits:{
@@ -63,6 +65,7 @@
       pentacles:'Pentacles in a money question is the money itself — the balance, the income, the debt, the plan. This is the suit that actually belongs to this question, so pay attention to what it is saying.'
     },
     majorHeavy:'A lot of Major Arcana in a money question usually means this is about security and self-worth rather than arithmetic. The numbers are the symptom, not the subject.',
+    majorSolo:'One Major Arcana card on its own, in a money question, is about your relationship to money rather than the balance itself: what you believe about security, what you are afraid of, and the pattern you keep repeating whatever the numbers say.',
     courtHeavy:'A lot of court cards means other people are financially involved here — a partner, family, an employer, someone you owe. This is not a solo calculation.',
     reversedHeavy:'Heavy reversal in a money question usually means avoidance. Something has not been opened, added up, or admitted to someone.',
     advice:'Open the account and look at the actual number this week. Money questions get worse in direct proportion to how long they stay abstract.' },
@@ -77,6 +80,7 @@
       pentacles:'Pentacles in a health question is the body itself and the practical routine around it — food, sleep, movement, appointments, and whether you can afford the care you need.'
     },
     majorHeavy:'A lot of Major Arcana in a health question usually means this has become a chapter rather than an episode — something you are living inside rather than fixing.',
+    majorSolo:'One Major Arcana card on its own, in a health question, is describing the larger story your body is part of — the pace you keep, the care you accept or refuse — rather than any single symptom. It is not a diagnosis and it is not trying to be one.',
     courtHeavy:'A lot of court cards means other people are central to this: the people caring for you, the people you are caring for, or the professionals you are dealing with.',
     reversedHeavy:'Heavy reversal in a health question usually means something is being postponed. Very often that something is an appointment.',
     advice:'If there is a physical symptom anywhere in this, book the appointment. A reading is a good place to think and a bad place to diagnose.' },
@@ -91,6 +95,7 @@
       pentacles:'Pentacles in a question about direction is what is practically possible — money, time, obligations, and the constraints that are real rather than imagined.'
     },
     majorHeavy:'A lot of Major Arcana in a question about direction is exactly what you would expect, and it is meaningful: it says the change under way is real rather than a passing mood.',
+    majorSolo:'One Major Arcana card on its own, in a question about direction, is the clearest form this reading takes: a single card for a single question about where you are heading. Read it as the through-line, not as an instruction.',
     courtHeavy:'A lot of court cards means your direction is currently being shaped by other people — their expectations of you, or roles you agreed to a long time ago.',
     reversedHeavy:'Heavy reversal here usually means you know the answer and are not ready to act on it yet. That is allowed, but it is worth naming.',
     advice:'Pick one small thing this month that only makes sense if the new direction is true. Direction changes through accumulated evidence, not through a single decision.' }

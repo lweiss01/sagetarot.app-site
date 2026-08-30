@@ -47,6 +47,8 @@
   --muted:var(--text-faint);
   --rose:#9C4A51;
   --violet:#5B5F78;
+  --violet-soft:rgba(91,95,120,.40);
+  --amber:#8A6A2F;
 
   --radius:3px;
   --shadow:none;
@@ -67,6 +69,8 @@
   --on-accent:#171A28;
   --rose:#C98B90;
   --violet:#9A9EBA;
+  --violet-soft:rgba(154,158,186,.45);
+  --amber:#C9A96A;
 }
 
 /* honour the OS until the user picks a side */
@@ -77,7 +81,7 @@
     --rule:rgba(243,241,234,.13); --rule-soft:rgba(243,241,234,.10);
     --rule-strong:rgba(243,241,234,.22); --hover:rgba(243,241,234,.06);
     --accent:#F3F1EA; --on-accent:#171A28;
-    --rose:#C98B90; --violet:#9A9EBA;
+    --rose:#C98B90; --violet:#9A9EBA; --violet-soft:rgba(154,158,186,.45); --amber:#C9A96A;
   }
 }
 

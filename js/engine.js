@@ -511,7 +511,7 @@
         title: rep.cards.length + ' × ' + info.label,
         text: plain
           ? names + '. Cards of the same number turning up together is worth noticing — every suit runs from Ace to Ten and then ' +
-            'four court cards, so a number describes a stage in a process. ' + info.label + ' are about ' + info.plain + '. ' +
+            'four court cards, the Pages, Knights, Queens and Kings, so a number describes a stage in a process. ' + info.label + ' are about ' + info.plain + '. ' +
             'Seeing them ' + (rep.cards.length > 2 ? rep.cards.length + ' times' : 'twice') + ' in one spread suggests that stage is where ' +
             'you currently are — and in more than one area of your life at the same time.'
           : names + '. Repeated numbers are the deck raising its voice. ' +
@@ -612,6 +612,14 @@
           text: bySuit[s].join(', ') + '. ' + T.suits[s]
         });
       });
+
+    /* A single Major Arcana card has no suit, so nothing above fires and the
+       whole "Read Against Your Question" section would vanish — on roughly
+       28% of single-card draws, precisely when the reader has gone to the
+       trouble of saying what the question is about. Say something instead. */
+    if (!out.length && a.n === 1 && a.majors.length === 1 && T.majorSolo) {
+      out.push({ suit:'major', title:'A Major Arcana card, on its own', text: T.majorSolo });
+    }
 
     if (a.majorRatio >= 0.4 && a.majors.length >= 2) {
       out.push({ suit:'major', title:'The ' + a.majors.length + ' Major Arcana here', text: T.majorHeavy });

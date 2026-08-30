@@ -21,7 +21,7 @@
  * Analytics when consented to, always go straight to the network.
  */
 
-var VERSION    = 'c275dcd141c3';
+var VERSION    = 'da6288d892b8';
 var SHELL      = 'sage-shell-' + VERSION;
 var ART        = 'sage-art-v1';
 
@@ -63,6 +63,7 @@ var SHELL_FILES = [
   '/js/engine.js',
   '/js/storage.js',
   '/js/ai.js',
+  '/js/release.js',
   '/js/offline.js',
   '/js/app.js',
 
