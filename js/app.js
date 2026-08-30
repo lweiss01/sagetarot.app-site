@@ -154,6 +154,7 @@
       case 'yours':    return '#/deck/birth';
       case 'study':    return '#/learn/study';
       case 'learn':    return '#/learn/about';
+      case 'sage':     return '#/learn/sage';
       case 'settings': return '#/settings';
       case 'card': {
         var c = S.cardById(state.openCardId);
@@ -163,6 +164,16 @@
         return state.openReadingId ? '#/reading/' + state.openReadingId : '#/journal';
       default: return '#/read';
     }
+  }
+
+  /* True for a hash this router owns. Every route it emits starts with "#/",
+     so anything else is an ordinary in-page anchor and none of its business.
+
+     The Learn contents are plain "#learn-suits" links, and without this the
+     router stripped the "#", failed to match any branch, and fell through to
+     its default view — so clicking a section jumped to Read. */
+  function isRoute(hash) {
+    return /^#\//.test(hash || '');
   }
 
   function applyHash() {
@@ -178,7 +189,10 @@
       state.view = b === 'mine' ? 'mine' : (b === 'birth' ? 'yours' : 'library');
       return;
     }
-    if (a === 'learn')    { state.view = b === 'about' ? 'learn' : 'study'; return; }
+    if (a === 'learn') {
+      state.view = b === 'about' ? 'learn' : (b === 'sage' ? 'sage' : 'study');
+      return;
+    }
     if (a === 'settings') { state.view = 'settings'; return; }
 
     if (a === 'card') {
@@ -192,6 +206,18 @@
       else state.view = 'journal';
       return;
     }
+    /* A link shared straight to a Learn section, for example #learn-suits.
+       Open Learn and let the browser scroll to the anchor once it exists. */
+    if (/^#learn-/.test(location.hash || '')) {
+      state.view = 'learn';
+      var anchor = location.hash;
+      setTimeout(function () {
+        var el = document.querySelector(anchor.replace('#', '#'));
+        if (el) el.scrollIntoView();
+      }, 0);
+      return;
+    }
+
     state.view = 'draw';
   }
 
@@ -216,6 +242,12 @@
 
   window.addEventListener('hashchange', function () {
     if (ownHashChange) { ownHashChange = false; return; }
+
+    /* An anchor within the page. Let the browser scroll to it and leave the
+       view alone: re-rendering here would both change the view and throw away
+       the scroll the browser just performed. */
+    if (!isRoute(location.hash)) return;
+
     meaningCloseAll();
     applyHash();
     window.scrollTo(0, 0);
@@ -283,11 +315,55 @@
     return sectionTabs(tabs);
   }
 
+  /* "Getting the most out of Sage" used to be the ninth section of a long essay
+     about tarot, which is the last place anyone would look for how to use the
+     app. It is its own tab now. */
+  var SAGE_SECTION = 'sage';
+
   function learnTabs() {
     return sectionTabs([
       { view:'study', label:'Study' },
-      { view:'learn', label:'Learn About Tarot' }
+      { view:'learn', label:'Learn About Tarot' },
+      { view:'sage',  label:'Get the Most from Sage' }
     ]);
+  }
+
+  /* Everything in the Learn essay except the section about Sage itself. */
+  function learnEssay() {
+    return S.LEARN.filter(function (s) { return s.id !== SAGE_SECTION; });
+  }
+
+  function viewSageTips() {
+    var sec = null;
+    S.LEARN.forEach(function (s) { if (s.id === SAGE_SECTION) sec = s; });
+
+    var h = '<div class="wrap view"><div class="page-head">' +
+      '<div class="eyebrow">Learn</div><h1>Get the most from Sage</h1>' +
+      '<p class="lede">The habits that make the difference between a pile of saved readings and ' +
+      'something you actually learn from.</p></div>' + learnTabs();
+
+    if (!sec) {
+      return h + '<div class="empty"><p>Nothing here yet.</p></div></div>';
+    }
+
+    h += '<p class="section-label" id="learn-' + esc(sec.id) + '">' + esc(sec.title) + '</p>' +
+      '<div class="prose">';
+    sec.body.forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
+    h += '</div>';
+    if (sec.after) {
+      h += '<div class="prose">';
+      sec.after.forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
+      h += '</div>';
+    }
+
+    h += '<div class="ornament">✦ ✦ ✦</div>' +
+      '<div class="panel"><h3 style="margin-bottom:8px">Ready to try a reading?</h3>' +
+      '<p>A single card takes a minute and is the best way to start. Shuffle, pull one, and record it.</p>' +
+      '<div class="actions" style="margin-top:14px">' +
+      '<button class="btn" data-action="goto-draw">Draw a reading</button>' +
+      '<button class="btn ghost" data-action="goto-library">Browse all 78 cards</button></div></div>';
+
+    return h + '</div>';
   }
 
   /* ================= view: new reading ================= */
@@ -1221,7 +1297,7 @@
         if (weak.length) h += '<div class="note-card"><h4>Cards that catch you out</h4><p>' +
           esc(weak.map(function (x) { return x.card.name; }).join(', ')) +
           '. These show up mostly in readings you rated as missing the mark. That usually means you are reading them too literally, ' +
-          'or you have fixed on one of their meanings and stopped seeing the others. Worth a trip to the Library.</p></div>';
+          'or you have fixed on one of their meanings and stopped seeing the others.</p></div>';
         if (!strong.length && !weak.length) h += '<div class="note-card"><p>No card stands out yet as one you read particularly ' +
           'well or badly. Rate a few more readings and this will sharpen up.</p></div>';
       } else {
@@ -1680,16 +1756,43 @@
     if (!state.quiz) {
       var st = S.store.study();
       var drawn = Object.keys(S.store.drawCounts()).length;
-      return '<div class="wrap view"><div class="page-head">' +
+
+      /* Answered on its own says how much work you have put in and nothing
+         about whether it is going anywhere. The tallies are already stored per
+         card; they were just never added up. */
+      var right = 0, wrong = 0, quizzed = 0;
+      Object.keys(st.cards || {}).forEach(function (id) {
+        var c = st.cards[id] || {};
+        var r = c.correct || 0, w = c.wrong || 0;
+        if (!r && !w) return;
+        quizzed++; right += r; wrong += w;
+      });
+      var answered = right + wrong;
+      var pct = answered ? Math.round(right / answered * 100) : null;
+
+      var h = '<div class="wrap view"><div class="page-head">' +
         '<div class="eyebrow">Learn</div><h1>Learn the deck</h1>' +
         '<p class="lede">Short quizzes drawn from the whole deck, weighted toward cards you have actually pulled ' +
         'in your readings and cards you have got wrong before. Ten questions at a time.</p></div>' + learnTabs() +
         '<div class="panel" style="margin-bottom:26px"><div class="stat-row">' +
           '<div class="stat"><div class="v">' + (st.quizzes || 0) + '</div><div class="l">Answered</div></div>' +
+          '<div class="stat"><div class="v" style="color:#7fa87f">' + right + '</div><div class="l">Right</div></div>' +
+          '<div class="stat"><div class="v" style="color:var(--rose)">' + wrong + '</div><div class="l">Wrong</div></div>' +
+          '<div class="stat"><div class="v">' + (pct === null ? '—' : pct + '%') + '</div><div class="l">Accuracy</div></div>' +
+          '<div class="stat"><div class="v">' + quizzed + ' <span style="font-size:1rem;color:var(--muted)">of 78</span></div>' +
+            '<div class="l">Cards quizzed</div></div>' +
           '<div class="stat"><div class="v">' + drawn + '</div><div class="l">Cards you have drawn</div></div>' +
-        '</div></div>' +
-        '<div class="actions"><button class="btn" data-action="quiz-start">Start a round</button>' +
-        '<button class="btn ghost" data-action="goto-library">Browse the library instead</button></div></div>';
+        '</div></div>';
+
+      /* A note naming the cards someone keeps getting wrong was here and has
+         been taken out on purpose, not for a bug. Pointing at what you are
+         struggling with is worth doing, but the wording read as a scolding, and
+         nobody should feel graded by a study aid. It comes back when the words
+         are right. The tallies it needs are all still in st.cards. */
+
+      return h +
+        '<div class="actions"><button class="btn" data-action="quiz-start">Start a quiz</button>' +
+        '<button class="btn ghost" data-action="goto-library">Browse the deck instead</button></div></div>';
     }
 
     var Q = state.quiz;
@@ -1860,12 +1963,12 @@
       learnTabs();
 
     h += '<nav class="learn-toc">';
-    S.LEARN.forEach(function (s) {
+    learnEssay().forEach(function (s) {
       h += '<a href="#learn-' + s.id + '">' + esc(s.title) + '</a>';
     });
     h += '</nav>';
 
-    S.LEARN.forEach(function (s) {
+    learnEssay().forEach(function (s) {
       h += '<p class="section-label" id="learn-' + s.id + '">' + esc(s.title) + '</p><div class="prose">';
       s.body.forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
       h += '</div>';
@@ -1886,7 +1989,7 @@
     });
 
     h += '<div class="ornament">✦ ✦ ✦</div>' +
-      '<div class="panel"><h3 style="margin-bottom:8px">Ready to try one?</h3>' +
+      '<div class="panel"><h3 style="margin-bottom:8px">Ready to try a reading?</h3>' +
       '<p>A single card takes a minute and is the best way to start. Shuffle, pull one, and record it.</p>' +
       '<div class="actions" style="margin-top:14px">' +
       '<button class="btn" data-action="goto-draw">Draw a reading</button>' +
@@ -2013,7 +2116,7 @@
 
   function supportPanel() {
     return '<div class="panel"><h3>Support Sage</h3>' +
-      '<p class="panel-lead">Sage is free, has no ads and never will have. If it has been useful, ' +
+      '<p class="panel-lead">Sage is free, has no ads and never will. If it has been useful, ' +
       'a coffee is a kind way to say so.</p>' +
       '<div class="actions">' +
       '<a class="btn bmc-btn" href="https://buymeacoffee.com/lweiss01" target="_blank" rel="noopener">' +
@@ -2864,6 +2967,7 @@
       case 'mine':     html = viewMine(); break;
       case 'yours':    html = viewYours(); break;
       case 'learn':    html = viewLearn(); break;
+      case 'sage':     html = viewSageTips(); break;
       case 'settings': html = viewSettings(); break;
       default:         html = viewDraw();
     }
@@ -2937,7 +3041,7 @@
      of these essays does anybody read. Once per section per visit. */
   var learnSeen = {};
   function watchLearnSections() {
-    if (state.view !== 'learn') { learnSeen = {}; return; }
+    if (state.view !== 'learn' && state.view !== 'sage') { learnSeen = {}; return; }
     if (typeof IntersectionObserver !== 'function') return;
 
     var obs = new IntersectionObserver(function (entries) {

@@ -54,12 +54,17 @@
 
   S.RELEASES = [
     {
-      version: '2.1.1',
+      version: '2.2.0',
       date: '2026-08-30',
       notable: false,
-      headline: 'A reading always opens',
-      body: 'A saved reading whose spread could not be found used to fail to open. It now ' +
-            'shows its cards, question and notes with an explanation of what is missing.'
+      headline: 'Study progress, and a clearer Learn section',
+      body: 'The Study page now shows how many questions you have got right and wrong, your ' +
+            'accuracy, and how much of the deck you have been quizzed on. ' +
+            'Getting the most out of Sage has its own tab rather than sitting ' +
+            'at the end of a long essay, and the contents links on Learn now jump to the section ' +
+            'they name instead of the Read page.',
+      link: '#/learn/study',
+      linkLabel: 'Open Study'
     },
     {
       version: '2.1.0',
