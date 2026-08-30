@@ -675,8 +675,15 @@
     var rec = currentRecord();
     if (!rec) return '<div class="wrap view"><div class="empty"><h3>That reading could not be found.</h3></div></div>';
 
-    var R = S.buildReading(rec.spreadId, rec.draws, rec.question, rec.id, null, rec.topic);
+    /* A reading whose spread cannot be resolved used to throw here, and because
+       the exception escaped before anything was painted the reader landed on the
+       WELCOME screen — the one explaining what Sage is. To anyone with a journal
+       that reads as the app having wiped itself. The record is intact; only the
+       layout is missing, so show the record. */
     var sp = S.getSpread(rec.spreadId);
+    if (!sp) return viewReadingOrphan(rec);
+
+    var R = S.buildReading(rec.spreadId, rec.draws, rec.question, rec.id, null, rec.topic);
     var w = slotWidth(sp.cols);
 
     var h = '<div class="wrap view reading">';
@@ -976,6 +983,62 @@
         : '');
 
     return h;
+  }
+
+  /* Everything the record still holds when its spread definition is gone: the
+     cards, how they fell, what was asked, what was written afterwards. The
+     positions cannot be named, because their names lived on the spread, so the
+     page does not pretend to. Read-only on purpose: this is a degraded state,
+     and editing paths that assume a layout are exactly what broke. */
+  function viewReadingOrphan(rec) {
+    var h = '<div class="wrap view reading">';
+
+    h += '<div class="notice notice--warn notice--card" role="status">' +
+      '<span class="notice-msg"><span class="notice-kind">Spread not found</span>' +
+      'This reading was drawn with a spread that is no longer on this device, so it ' +
+      'cannot be laid out. Nothing has been lost: the cards, your question and your ' +
+      'notes are all below, and they are included in an export.</span></div>';
+
+    h += '<div class="reading-meta"><span>' + esc(fmtDate(rec.date)) + '</span>' +
+      '<span>' + rec.draws.length + ' cards</span>' +
+      (rec.guest ? '<span class="topic-tag guest">' +
+        (rec.guestName ? 'For ' + esc(rec.guestName) : 'Guest reading') + '</span>' : '') + '</div>';
+
+    if (rec.question) h += '<blockquote class="q">' + esc(rec.question) + '</blockquote>';
+    else h += '<h1 style="margin-bottom:22px">A saved reading</h1>';
+
+    h += '<p class="section-label">The cards, as they fell</p><div class="journal-list">';
+    rec.draws.forEach(function (d) {
+      var c = S.cardById(d.cardId);
+      if (!c) return;
+      /* Same shape as a journal row: .rname and .rsub are what carry the
+         two-line layout. An invented class left the name and the orientation
+         running together as "The TowerUpright". */
+      h += '<button class="row entry compact" data-action="open-card" data-id="' + esc(c.id) + '">' +
+        '<span class="thumbs"><span class="th">' + S.cardImgHTML(c, 100) + '</span></span>' +
+        '<span><span class="rname">' + esc(c.name) + '</span>' +
+        '<span class="rsub">' + esc(orientLabel(d.reversed)) +
+        (d.positionId ? ' · position no longer named' : '') + '</span></span></button>';
+    });
+    h += '</div>';
+
+    if (rec.note) {
+      h += '<hr class="divider"><p class="section-label">Your note</p>' +
+        '<div class="prose"><p>' + esc(rec.note).replace(/\n/g, '<br>') + '</p></div>';
+    }
+
+    (rec.aiRuns || []).forEach(function (run) {
+      if (!run.text) return;
+      var pr = S.getProvider(run.provider);
+      h += '<hr class="divider"><p class="section-label">' +
+        esc((pr ? pr.name : run.provider) + ' reading') + '</p>' +
+        '<div class="prose"><p>' + esc(run.text).replace(/\n\n/g, '</p><p>') + '</p></div>';
+    });
+
+    h += '<div style="margin-top:26px">' +
+      '<button class="btn quiet sm" data-action="goto-journal">← Journal</button></div>';
+
+    return h + '</div>';
   }
 
   /* ================= view: journal ================= */
@@ -1475,7 +1538,9 @@
       appearances.slice(0, 8).forEach(function (a) {
         var sp = S.getSpread(a.r.spreadId);
         var posName = '';
-        sp.positions.forEach(function (p) { if (p.id === a.d.positionId) posName = p.name; });
+        /* The spread may be gone, and one orphaned reading must not take the
+           whole card page down with it. */
+        if (sp) sp.positions.forEach(function (p) { if (p.id === a.d.positionId) posName = p.name; });
         var ad = new Date(a.r.date);
         h += '<button class="row entry" data-action="open-reading" data-id="' + a.r.id + '">' +
           '<span class="rdate"><b>' + ad.getDate() + '</b>' +
@@ -2186,7 +2251,7 @@
         /* One of them writes the comparison. */
         var judge = S.primaryProvider();
         var sp = S.getSpread(rec.spreadId);
-        return S.askProvider(judge.id, S.comparePrompt(ok, rec, sp.name))
+        return S.askProvider(judge.id, S.comparePrompt(ok, rec, sp ? sp.name : 'an unnamed spread'))
           .then(function (sum) {
             fresh.aiSummary = sum.text;
             S.store.saveReading(fresh);
@@ -2647,7 +2712,7 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
 
   function readingFilename(rec) {
-    var sp = S.getSpread(rec.spreadId);
+    var sp = S.getSpread(rec.spreadId) || { abbr: 'Reading' };
     var d = new Date(rec.date);
     var stamp = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
                 ' ' + pad(d.getHours()) + pad(d.getMinutes());
@@ -2805,8 +2870,7 @@
 
     var h = '<div class="panel wide whats-new"><h3>What\'s new' +
       (unseen ? '<span class="new-dot" aria-label="unread"></span>' : '') + '</h3>' +
-      '<p class="panel-lead">Everything that has changed, newest first. Nothing here is sent ' +
-      'anywhere: these notes ship with the app itself.</p><ol class="release-list">';
+      '<ol class="release-list">';
 
     list.forEach(function (r) {
       h += '<li class="release-item">' +

@@ -201,17 +201,24 @@
   };
 
   S.readingToPrompt = function (rec) {
+    /* Both lookups can miss: the spread may have been deleted, and a position id
+       may not exist even in a spread that is present, if that spread was edited
+       after the reading was saved. Neither should throw in the middle of
+       building a prompt — the cards and their orientations are the substance,
+       and a position without a name is still worth sending. */
     var sp = S.getSpread(rec.spreadId);
     var lines = rec.draws.map(function (d) {
       var pos = null;
-      sp.positions.forEach(function (p) { if (p.id === d.positionId) pos = p; });
+      if (sp) sp.positions.forEach(function (p) { if (p.id === d.positionId) pos = p; });
       var c = S.cardById(d.cardId);
-      return '- ' + pos.name + ' (' + pos.q + '): ' + c.name + (d.reversed ? ' — REVERSED' : ' — upright');
-    }).join('\n');
+      if (!c) return '';
+      var where = pos ? pos.name + ' (' + pos.q + ')' : 'Position unknown';
+      return '- ' + where + ': ' + c.name + (d.reversed ? ' — REVERSED' : ' — upright');
+    }).filter(Boolean).join('\n');
 
     var topic = S.getTopic(rec.topic);
     return 'You are an experienced, grounded tarot reader. Write an interpretation of this spread.\n\n' +
-      'Spread: ' + sp.name + '\n' +
+      'Spread: ' + (sp ? sp.name : 'not recorded') + '\n' +
       (rec.question ? 'Question: ' + rec.question + '\n' : 'No question was stated.\n') +
       (topic && topic.suits ? 'Area of life: ' + topic.label + '\n' : '') +
       '\nCards drawn:\n' + lines + '\n\n' + S.ownNotesBlock(rec) +
