@@ -54,6 +54,14 @@
 
   S.RELEASES = [
     {
+      version: '2.1.1',
+      date: '2026-08-30',
+      notable: false,
+      headline: 'A reading always opens',
+      body: 'A saved reading whose spread could not be found used to fail to open. It now ' +
+            'shows its cards, question and notes with an explanation of what is missing.'
+    },
+    {
       version: '2.1.0',
       date: '2026-08-29',
       notable: true,
