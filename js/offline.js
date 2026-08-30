@@ -118,13 +118,24 @@
         return;
       }
       progressFn = onProgress || null;
+      if (S.track) S.track('offline_art_started', { files: urls.length });
       ask({ type: 'CACHE_ART', urls: urls }, function (res) {
         progressFn = null;
+        /* Option C was a judgement call: precache the shell, make the 16 MB of
+           card art an explicit choice. Nothing has ever said whether anyone
+           takes it. */
+        if (S.track) S.track('offline_art_downloaded', {
+          ok: !!(res && res.ok),
+          files: urls.length
+        });
         if (cb) cb(res || { ok: false, reason: 'no-reply' });
       });
     },
 
-    clearArt: function (cb) { ask({ type: 'CLEAR_ART' }, cb); }
+    clearArt: function (cb) {
+      if (S.track) S.track('offline_art_cleared');
+      ask({ type: 'CLEAR_ART' }, cb);
+    }
   };
 
   /* ---------------- talking to the worker ---------------- */
@@ -169,6 +180,9 @@
   });
   window.addEventListener('appinstalled', function () {
     deferredInstall = null;
+    /* Fires however it was installed, including from the browser's own menu
+       rather than our button, which the install() callback would miss. */
+    if (S.track) S.track('app_installed', { standalone: S.offline.standalone() });
     announce();
   });
 
@@ -221,7 +235,11 @@
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]');
       if (!b) return;
-      if (b.getAttribute('data-act') === 'later') { bar.remove(); return; }
+      var act = b.getAttribute('data-act');
+      /* Whether updates actually reach people, or the bar is dismissed on
+         reflex and everyone stays on an old build until they close the tab. */
+      if (S.track) S.track('update_bar_action', { action: act === 'later' ? 'later' : 'reload' });
+      if (act === 'later') { bar.remove(); return; }
       /* Reload once the new worker has actually taken over, otherwise the page
          can come back still controlled by the old one. */
       navigator.serviceWorker.addEventListener('controllerchange', function () {

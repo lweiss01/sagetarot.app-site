@@ -120,6 +120,11 @@
   var errShown = false;
   function saveFailed(e) {
     console.error('Sage: could not save.', e);
+    /* This bar is what principle 7 exists for, and until now it could fire in
+       the wild without anyone ever knowing. No detail beyond which backend was
+       in use: the error text can carry a quota figure, and that is closer to
+       device fingerprinting than anything else here sends. */
+    if (S.track) S.track('save_failed', { backend: idbOK ? 'indexeddb' : 'localstorage' });
     if (errShown || typeof document === 'undefined' || !document.body) return;
     errShown = true;
     var bar = document.createElement('div');

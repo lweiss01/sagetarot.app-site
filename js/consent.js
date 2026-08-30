@@ -91,6 +91,31 @@
     document.body.appendChild(bar);
   }
 
+  /* ---------------- events ----------------
+     One tracker, reachable from every file, so storage.js and offline.js can
+     report what they see without each rolling their own gtag check.
+
+     THE RULE FOR EVERY CALL SITE: counts, enums and booleans only. Never a
+     question, a note, a personal card meaning, a guest name or a card id. Those
+     are the reader's own words, and sending them here would be sending reading
+     content to a third party. `has_topic` rather than the topic itself for the
+     same reason: naming the topic would attach "asked about health" to a
+     pseudonymous Google id, which is special-category data under GDPR, and
+     omitting only health would leak it by absence.
+
+     A no-op until consent has actually loaded gtag, which is most of the time
+     in the EU, so no call site needs to check first. */
+  S.track = function (name, params) {
+    if (typeof window.gtag !== 'function') return;
+    try { window.gtag('event', name, params || {}); } catch (e) {}
+  };
+
+  /* Buckets, so a length or an age never goes out as a precise number. */
+  S.bucket = function (n, edges) {
+    for (var i = 0; i < edges.length; i++) if (n <= edges[i]) return String(edges[i]);
+    return 'over-' + edges[edges.length - 1];
+  };
+
   /* Only ask where it is required, and only once. */
   if (cfg.eu && !cfg.stored) {
     if (document.readyState === 'loading') {

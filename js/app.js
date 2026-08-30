@@ -44,9 +44,14 @@
 
   var lastTracked = null;
 
+  /* consent.js owns the tracker, so storage.js and offline.js can reach it too.
+     The rule for every call below is written there: counts, enums and booleans,
+     never the reader's own words. */
   function track(name, params) {
-    if (typeof window.gtag !== 'function') return;
-    try { window.gtag('event', name, params || {}); } catch (e) {}
+    if (S.track) S.track(name, params);
+  }
+  function bucket(n, edges) {
+    return S.bucket ? S.bucket(n, edges) : String(n);
   }
 
   function trackView(view) {
@@ -991,6 +996,9 @@
      page does not pretend to. Read-only on purpose: this is a degraded state,
      and editing paths that assume a layout are exactly what broke. */
   function viewReadingOrphan(rec) {
+    /* If this ever fires in the wild it answers a real question: whether the
+       import path actually produces orphans, which nothing else can tell us. */
+    track('spread_missing');
     var h = '<div class="wrap view reading">';
 
     h += '<div class="notice notice--warn notice--card" role="status">' +
@@ -1461,6 +1469,7 @@
   function meaningSave(cardId) {
     var root = document.querySelector('.mine-edit[data-card="' + cardId + '"]');
     if (!root) return;
+    var hadBefore = S.store.meaningsForCard(cardId).length > 0;
     var any = root.querySelector('[data-role="mine-any"]');
     var ori = root.querySelector('[data-role="mine-oriented"]');
     S.store.saveMeaning(cardId, 'any', any ? any.value : '');
@@ -1468,7 +1477,19 @@
        is no longer wanted, and a visible one saves what was typed. */
     if (ori) S.store.saveMeaning(cardId, 'reversed', ori.value);
     meaningOpen(cardId, false);
-    track('meaning_saved');
+    var nowHas = S.store.meaningsForCard(cardId);
+    var hasRev = nowHas.some(function (m) { return m.orientation === 'reversed'; });
+    var hasAny = nowHas.some(function (m) { return m.orientation === 'any'; });
+    /* is_edit separates writing one from maintaining them, which is the
+       difference between a feature that was tried and one that is used. */
+    track('meaning_saved', {
+      is_edit: hadBefore,
+      orientation: hasAny && hasRev ? 'both' : (hasRev ? 'reversed' : 'any'),
+      /* Not `total`: quiz_completed already uses that for its question count,
+         and a GA4 dimension binds to the parameter name, so the two would land
+         in one column and average into nonsense. */
+      meanings_total: S.store.meaningCount()
+    });
     toast('Saved.');
     render();
   }
@@ -2323,10 +2344,15 @@
     var a = el.getAttribute('data-action');
 
     switch (a) {
-      case 'pick-spread':
+      case 'pick-spread': {
         captureGuestName();
-        state.draft = { spreadId: el.getAttribute('data-id'), question: '', topic: 'none', draws: {} };
+        var psId = el.getAttribute('data-id');
+        state.draft = { spreadId: psId, question: '', topic: 'none', draws: {} };
+        /* Against reading_saved this gives a completion rate, which is the
+           thing the old event set could not answer at all. */
+        track('reading_started', { spread: psId, guest: !!state.guest });
         render(); break;
+      }
 
       case 'welcome-start':
         S.store.markWelcomed(); state.view = 'draw'; render(); break;
@@ -2430,7 +2456,11 @@
         S.store.saveReading(rec);
         track('reading_saved', {
           spread: rec.spreadId,
-          topic: rec.topic,
+          /* Not the topic itself. "asked about health" against a pseudonymous
+             Google id is special-category data, and dropping only health would
+             leak it by its absence. General is the default, so this is really
+             "did they bother to say what it was about". */
+          has_topic: !!(rec.topic && rec.topic !== 'none'),
           cards: draws.length,
           reversed: draws.filter(function (x) { return x.reversed; }).length,
           guest: !!rec.guest,
@@ -2442,12 +2472,25 @@
         break;
       }
 
-      case 'open-reading':
+      case 'open-reading': {
         e.preventDefault();
-        state.openReadingId = el.getAttribute('data-id'); go('reading'); break;
-      case 'open-card':
+        var orId = el.getAttribute('data-id');
+        var orRec = S.store.reading(orId);
+        if (orRec) {
+          var days = Math.floor((Date.now() - new Date(orRec.date).getTime()) / 86400000);
+          track('reading_revisited', {
+            age_days: bucket(days, [0, 7, 30, 90]),
+            has_note: !!(orRec.note || '').trim(),
+            rated: !!(orRec.outcome && orRec.outcome.rating)
+          });
+        }
+        state.openReadingId = orId; go('reading'); break;
+      }
+      case 'open-card': {
         e.preventDefault();          /* prev/next are real links, for middle-click and copy */
+        track('card_opened', { from: state.view });
         state.openCardId = el.getAttribute('data-id'); go('card'); break;
+      }
       case 'goto-library': go('library'); break;
       case 'goto-draw': state.draft = null; go('draw'); break;
 
@@ -2455,6 +2498,9 @@
         var rec2 = currentRecord();
         rec2.note = document.getElementById('noteBox').value;
         S.store.saveReading(rec2);
+        /* Length as a bucket, never the note. Whether people write at all is
+           the difference between a journal and a card shuffler. */
+        track('note_saved', { length: bucket((rec2.note || '').trim().length, [0, 40, 200, 600]) });
         toast(rec2.outcome && rec2.outcome.rating ? 'Saved.' : 'Saved — add a rating too when you know how it went.');
         break;
       }
@@ -2517,11 +2563,15 @@
         break;
 
       case 'release-dismiss':
+        track('release_card_action', { action: 'dismiss', version: S.latestRelease().version });
         S.store.markReleaseSeen();
         state.releaseDismissed = true;
         render(); break;
       case 'release-go': {
         var rl = S.latestRelease();
+        /* Followed versus dismissed is what says whether `notable` is earning
+           its interruption, or being swatted away unread. */
+        track('release_card_action', { action: 'follow', version: rl ? rl.version : '' });
         S.store.markReleaseSeen();
         state.releaseDismissed = true;
         if (rl && rl.link) location.hash = rl.link; else render();
@@ -2557,6 +2607,7 @@
         S.store.saveMeaning(mk, 'any', '');
         S.store.saveMeaning(mk, 'reversed', '');
         meaningOpen(mk, false);
+        track('meaning_deleted', { remaining: S.store.meaningCount() });
         toast('Your meaning was removed.');
         render(); break;
       }
@@ -2591,11 +2642,18 @@
         render(); break;
       }
       case 'quiz-next':
-        state.quiz.index++; state.quiz.answered = false; state.quiz.chosen = -1; render(); break;
+        state.quiz.index++; state.quiz.answered = false; state.quiz.chosen = -1;
+        if (state.quiz.index >= state.quiz.total) {
+          track('quiz_completed', { score: state.quiz.right, questions: state.quiz.total });
+        }
+        render(); break;
       case 'quiz-end': state.quiz = null; render(); break;
 
       case 'save-settings': {
         var s = S.store.settings();
+        /* Compared against the values going in, so an unchanged form does not
+           report a change every time Save is pressed. */
+        var wasVoice = s.voice, wasDeck = s.deck, wasOwn = !!s.aiIncludeMeanings;
         var vo = document.getElementById('voice');
         var bd = document.getElementById('birthDate');
         var dk = document.getElementById('deckPick');
@@ -2622,6 +2680,15 @@
           s.birthDate = val;
         }
         S.store.saveSettings(s);
+
+        /* Which voice people actually read in decides where the writing effort
+           goes, and two full voices are maintained today on no evidence. */
+        if (s.voice !== wasVoice) track('voice_changed', { voice: s.voice });
+        if (s.deck !== wasDeck) track('deck_changed', { deck: s.deck });
+        if (!!s.aiIncludeMeanings !== wasOwn) {
+          track('ai_meanings_toggled', { on: !!s.aiIncludeMeanings });
+        }
+
         toast('Saved.'); render(); break;
       }
 
@@ -2667,6 +2734,7 @@
         link.download = 'Sage backup ' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' +
           pad(now.getDate()) + ' ' + pad(now.getHours()) + pad(now.getMinutes()) + '.json';
         S.store.noteExport();
+        track('export_backup', { readings: S.store.readings().length });
         link.click();
         URL.revokeObjectURL(url);
         render();
@@ -2854,12 +2922,38 @@
       entries.forEach(function (e) {
         if (!e.isIntersecting) return;
         seen.disconnect();
+        track('whats_new_read', { version: S.latestRelease().version });
         S.store.markReleaseSeen();
         var dot = el.querySelector('.new-dot');
         if (dot) dot.remove();
       });
     }, { threshold: 0.4 });
     seen.observe(el);
+  }
+
+  /* The Learn page is one long essay with a table of contents, so counting
+     clicks on the contents would miss everyone who simply scrolls. Firing once
+     per section that actually comes into view answers the real question: which
+     of these essays does anybody read. Once per section per visit. */
+  var learnSeen = {};
+  function watchLearnSections() {
+    if (state.view !== 'learn') { learnSeen = {}; return; }
+    if (typeof IntersectionObserver !== 'function') return;
+
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        var id = e.target.id.replace(/^learn-/, '');
+        if (learnSeen[id]) { obs.unobserve(e.target); return; }
+        learnSeen[id] = 1;
+        obs.unobserve(e.target);
+        track('learn_section_read', { section: id });
+      });
+    }, { threshold: 0.6 });
+
+    document.querySelectorAll('.section-label[id^="learn-"]').forEach(function (el) {
+      obs.observe(el);
+    });
   }
 
   /* The full list, for the Settings panel. */
@@ -2887,6 +2981,7 @@
 
   function afterRender() {
     watchWhatsNew();
+    watchLearnSections();
     var ls = document.getElementById('libSearch');
     if (ls) {
       ls.addEventListener('input', function () {
@@ -2917,6 +3012,7 @@
             var merge = existing > 0 &&
               confirm('Merge with your existing readings? Cancel to replace them entirely.');
             S.store.importAll(rd.result, merge);
+            track('import_backup', { readings: S.store.readings().length, merged: !!merge });
             S.store.markWelcomed();
             state.view = 'journal';
             toast('Backup imported — ' + S.store.readings().length + ' readings restored.');
@@ -2945,6 +3041,15 @@
   S.store.ready(function () {
 
     S.store.migrate();
+
+    /* Reported from here rather than storage.js: hydration can finish before
+       consent.js has run, and this is the first point where both the store and
+       the tracker are certainly available.
+
+       Somebody whose browser cannot persist anything is using a version of Sage
+       that forgets everything on close, and nothing currently tells us how
+       often that happens. */
+    if (!S.store.available) track('storage_unavailable');
 
     /* Going offline or coming back changes what the AI buttons should look
        like, and nothing else would prompt a repaint. */
