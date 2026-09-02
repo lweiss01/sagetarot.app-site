@@ -250,7 +250,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .rail-sub{font-size:.88rem;color:var(--cream-dim);line-height:1.65;margin:0 0 14px;}
 .divider.tight{margin:24px 0;}
 
-@media (max-width:940px){
+@media (max-width:1000px){
   .read-grid{grid-template-columns:1fr;}
   .read-spreads{border-right:none;border-bottom:1px solid var(--line);padding-bottom:40px;}
   .band-lead h1{font-size:2.2rem;}
@@ -265,7 +265,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .guest-switch.on .rev-toggle .sw{background:rgba(139,123,184,.55);}
 .guest-switch.on .rev-toggle .sw::after{background:var(--violet);}
 .guest-switch.on .rev-toggle .lbl{color:var(--violet);}
-@media (max-width:820px){
+@media (max-width:780px){
   .guest-switch{margin-left:0;width:100%;}
   .guest-switch .note{width:100%;}
 }
@@ -286,7 +286,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
   margin:0;font-size:.88rem;line-height:1.65;color:var(--cream-dim);max-width:78ch;flex:1 1 420px;
 }
 .consent-acts{display:flex;gap:10px;flex:none;margin-left:auto;}
-@media (max-width:700px){ .consent-acts{margin-left:0;width:100%;} }
+@media (max-width:780px){ .consent-acts{margin-left:0;width:100%;} }
 
 .consent-state,.status-row{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -306,7 +306,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .status-row{flex-wrap:nowrap;align-items:flex-start;}
 .status-row .dot{margin-top:.42em;}
 .status-row>span:last-child{flex:1 1 auto;min-width:0;}
-@media (max-width:560px){ .consent-state .btn{margin-left:0;} }
+@media (max-width:620px){ .consent-state .btn{margin-left:0;} }
 
 /* ---------------- first run ---------------- */
 
@@ -339,7 +339,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 }
 .nudge b{color:var(--cream);font-weight:500;}
 .nudge-acts{display:flex;gap:8px;margin-left:auto;flex:none;}
-@media (max-width:700px){ .nudge-acts{margin-left:0;} }
+@media (max-width:780px){ .nudge-acts{margin-left:0;} }
 
 /* ---------------- document pages (Birth Cards, Learn) ----------------
    These sit inside a section alongside grid pages, so they keep the same left
@@ -361,7 +361,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .split-rail .eyebrow{
   font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;
 }
-@media (max-width:940px){
+@media (max-width:1000px){
   .split{grid-template-columns:1fr;gap:32px;}
   .split-rail{border-left:none;border-top:1px solid var(--line);padding-left:0;padding-top:28px;position:static;}
 }
@@ -422,7 +422,7 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
   border:1px solid var(--line);border-radius:3px;background:var(--panel);flex:none;
 }
 .dc-card img{width:100%;height:100%;object-fit:cover;display:block;}
-@media (max-width:560px){ .dc-card{width:44px;} }
+@media (max-width:620px){ .dc-card{width:44px;} }
 
 /* keys on the left, which one leads on the right */
 .ai-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:30px;align-items:start;}
@@ -479,7 +479,12 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .board{display:grid;gap:16px;justify-content:center;margin:0 auto;}
 
 .slot{position:relative;}
+/* On the entry board .slot-inner is a <button>, so it needs the usual reset:
+   without it the browser supplies its own font, centring and appearance and
+   the slot stops matching the rest of the board. In a saved reading it is a
+   div and these declarations do nothing. */
 .slot .slot-inner{
+  font:inherit;color:inherit;-webkit-appearance:none;appearance:none;margin:0;
   position:relative;width:100%;aspect-ratio:1/1.714;
   border:1px dashed var(--line-strong);border-radius:8px;
   background:rgba(255,255,255,.02);
@@ -594,7 +599,10 @@ label.field .hint{display:block;font-size:.82rem;color:var(--muted);margin-top:6
 .chip:hover{border-color:var(--line-strong);color:var(--cream);}
 .chip.on{background:var(--gold);border-color:var(--gold);color:#1a1508;font-weight:600;}
 
+/* Also a <button> now, for the same reason as .slot-inner: it was a div with a
+   data-action, so it toggled on click and could not be reached any other way. */
 .rev-toggle{
+  font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;margin:0;
   display:flex;align-items:center;gap:11px;
   background:var(--panel);border:1px solid var(--line);border-radius:6px;
   padding:10px 16px;cursor:pointer;user-select:none;
@@ -787,7 +795,7 @@ ul.advice .txt{color:var(--cream);line-height:1.7;max-width:60ch;}
   display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
   gap:30px;align-items:start;margin-bottom:28px;
 }
-@media (max-width:820px){ .ask-row{grid-template-columns:1fr;gap:22px;} }
+@media (max-width:780px){ .ask-row{grid-template-columns:1fr;gap:22px;} }
 
 .topic-tag{
   border:1px solid var(--line-strong);border-radius:99px;padding:2px 12px;
@@ -935,7 +943,10 @@ ul.advice .txt{color:var(--cream);line-height:1.7;max-width:60ch;}
   color:var(--gold-dim);margin-bottom:8px;
 }
 .voice-sample p{margin:0;font-size:.88rem;line-height:1.6;color:var(--cream-dim);}
-@media (max-width:700px){ .voice-sample{grid-template-columns:1fr;} }
+/* .set-grid .voice-sample sets two columns at (0,2,0), so a bare
+   .voice-sample here never applied and the sample stayed two columns at
+   every width, 375px included. Measured: 225px per column at 540px. */
+@media (max-width:620px){ .voice-sample,.set-grid .voice-sample{grid-template-columns:1fr;} }
 
 /* ---------------- guest mode ---------------- */
 
@@ -966,7 +977,7 @@ ul.advice .txt{color:var(--cream);line-height:1.7;max-width:60ch;}
 }
 .guest-bar input{width:190px;padding:7px 11px;font-size:.9rem;}
 .guest-bar .msg{font-size:.8rem;color:var(--muted);margin-left:auto;}
-@media (max-width:700px){ .guest-bar .msg{margin-left:0;width:100%;} }
+@media (max-width:780px){ .guest-bar .msg{margin-left:0;width:100%;} }
 
 .topic-tag.guest{color:var(--violet);border-color:rgba(139,123,184,.45);}
 .guest-name span{
@@ -1020,7 +1031,7 @@ body.guest-mode .brand .sub::after{
 .prov-head a{margin-left:auto;font-size:.74rem;color:var(--muted);text-decoration:underline;text-underline-offset:3px;}
 .prov-head a:hover{color:var(--gold-bright);}
 .prov-fields{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;}
-@media (max-width:640px){ .prov-fields{grid-template-columns:1fr;} }
+@media (max-width:620px){ .prov-fields{grid-template-columns:1fr;} }
 
 /* ---------------- journal ---------------- */
 
@@ -1165,7 +1176,7 @@ a.lib-card:hover{text-decoration:none;}
 .site-foot .attrib{
   width:100%;font-size:.68rem;letter-spacing:.04em;color:#655f73;margin-top:2px;
 }
-@media (max-width:560px){
+@media (max-width:620px){
   .site-foot .sep{display:none;}
   .site-foot .wrap{gap:6px;}
   .site-foot span:first-child,.site-foot a{width:100%;}
@@ -1369,12 +1380,31 @@ a.lib-card:hover{text-decoration:none;}
 }
 .notice--card .notice-act{padding-top:2px;}
 
-@media (max-width:560px){
+@media (max-width:620px){
   .notice{align-items:flex-start;}
   .notice--bar{justify-content:flex-start;}
   .notice .notice-act{width:100%;}
   .notice .notice-act button{flex:1 1 auto;}
 }
+
+/* ---------------- the responsive contract ----------------
+   Three thresholds, and every media query in this file uses one of them.
+   Measured across 540 to 1100px before consolidating: eight thresholds were
+   in the file, seven of them live and one dead.
+
+     620px   phone. Gutters, type scale, control targets, and every
+             two-column block that cannot survive a narrow screen.
+     780px   tablet. Where the Settings grid, the AI layout, the question
+             row and the guest switch stop being side by side.
+    1000px   small desktop. Where the Read hub, the Journal split and the
+             card detail stop being side by side, and the header wraps.
+
+   Above 1000px nothing changes except fluid width, because --maxw caps the
+   page at 1160px. There is no fourth breakpoint to define.
+
+   These cannot be custom properties: var() is not allowed in a media query
+   condition, so the contract is a convention held by this comment, not by
+   the cascade. Adding a fourth number means changing this block first. */
 
 /* ---------------- responsive ---------------- */
 

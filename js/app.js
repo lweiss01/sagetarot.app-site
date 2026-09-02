@@ -427,9 +427,10 @@
 
   function guestSwitch() {
     return '<div class="guest-switch ' + (state.guest ? 'on' : '') + '">' +
-      '<div class="rev-toggle ' + (state.guest ? 'on' : '') + '" data-action="toggle-guest">' +
+      '<button type="button" class="rev-toggle ' + (state.guest ? 'on' : '') + '" data-action="toggle-guest"' +
+        ' aria-pressed="' + (state.guest ? 'true' : 'false') + '">' +
         '<span class="sw"></span><span class="lbl">For someone else</span>' +
-      '</div>' +
+      '</button>' +
       (state.guest
         ? '<input type="text" id="guestName" value="' + esc(state.guestName) + '" placeholder="their name">' +
           '<span class="note">Filed separately — nothing here touches your own journal, themes or streak.</span>'
@@ -564,12 +565,33 @@
     var card = placed ? S.cardById(placed.cardId) : null;
     var style = pos.col ? 'grid-column:' + pos.col + ';grid-row:' + pos.row + ';' : '';
 
+    /* An empty slot used to name its position inside the box and again in the
+       .pos-label underneath it, so a single-card spread read "The Card" twice,
+       above and below a dashed rectangle.
+
+       It carries no words now, only the plus. An instruction here would be the
+       same sentence repeated ten times on a Celtic Cross, and the eye has to
+       skip all ten to reach the position names, which are the text that
+       matters. The instruction exists twice on the page already without
+       repeating: the eyebrow counts "0 of 10 placed" and the primary button
+       says "Place your cards". The slot is a button with an aria-label naming
+       its position, so a screen reader still hears "Choose the card you drew
+       for The Crown" whether or not anything is painted.
+
+       What that leaves is the other half of the audit's finding, that the slot
+       is too quiet. Answered in theme.css with a heavier plus and a 2px edge
+       rather than with words.
+
+       A saved reading is not asking for anything, so an empty slot there says
+       "Not placed" and shows no plus. */
     var content = card
       ? '<div class="card-face ' + (placed.reversed ? 'rev' : '') + '">' +
           S.cardImgHTML(card, 400) +
           (placed.reversed && !interactive ? '<span class="rev-flag">Rev</span>' : '') +
           '<span class="cap">' + esc(card.name) + '</span></div>'
-      : '<span class="plus">+</span><span class="slot-name">' + esc(pos.name) + '</span>';
+      : (interactive
+          ? '<span class="plus">+</span>'
+          : '<span class="slot-name">Not placed</span>');
 
     /* On the entry board a filled card gets its own reverse control, so you can
        flip it without reopening the picker. It doubles as the reversed marker. */
@@ -579,17 +601,38 @@
         'aria-label="Toggle reversed">↻</button>'
       : '';
 
+    /* The slot is the single most important control in the app and it was a
+       plain <div> carrying a data-action, so it could be clicked and nothing
+       else: no keyboard, no focus, and a screen reader announcing nothing at
+       all. On the entry board it is a button; in a saved reading it is not a
+       control, so it stays a div rather than being a button that does nothing.
+
+       The label has to say which position, because a Celtic Cross board is ten
+       of these and "button" ten times is no use. */
+    var label = card
+      ? 'Change ' + pos.name + ', currently ' + card.name +
+        (placed.reversed ? ', reversed' : ', upright')
+      : 'Choose the card you drew for ' + pos.name;
+
+    var tag = interactive ? 'button' : 'div';
     var attrs = 'class="slot-inner"' +
-      (interactive ? ' data-action="open-picker" data-pos="' + pos.id + '"' : '');
+      (interactive
+        ? ' type="button" data-action="open-picker" data-pos="' + pos.id + '"' +
+          ' aria-label="' + esc(label) + '"'
+        : '');
 
     var body;
     if (pos.rot) {
       /* A landscape box holds the card, which is rotated inside it — so the
          slot occupies the space it actually looks like it occupies. */
       body = '<div class="cross-box" style="width:' + Math.round(w * 1.714) + 'px;height:' + w + 'px">' +
-        '<div ' + attrs + ' style="width:' + w + 'px">' + content + '</div>' + flip + '</div>';
+        '<' + tag + ' ' + attrs + ' style="width:' + w + 'px">' + content + '</' + tag + '>' + flip + '</div>';
     } else {
-      body = '<div ' + attrs + '>' + content + flip + '</div>';
+      /* flip is a button and now so is the slot, and a button inside a button
+         is not valid and does not receive clicks reliably. It moves out to sit
+         beside the slot instead. .slot is position:relative and .slot-inner
+         starts at its top-left corner, so the absolute placement is unchanged. */
+      body = '<' + tag + ' ' + attrs + '>' + content + '</' + tag + '>' + flip;
     }
 
     return '<div class="slot ' + (card ? 'filled ' : '') + (pos.rot ? 'crossing' : '') +
@@ -640,8 +683,13 @@
     h += '</div></div>';
 
     h += '<div class="actions" style="margin-top:28px">' +
+      /* The count is already in the eyebrow above the board ("0 of 1 placed"),
+         so this label does not need to carry it, and carrying it produced
+         "Place all 1 cards" on a single-card spread. */
       '<button class="btn" data-action="read" ' + (filled < sp.positions.length ? 'disabled' : '') + '>' +
-        (filled < sp.positions.length ? 'Place all ' + sp.positions.length + ' cards' : 'Read the spread') +
+        (filled < sp.positions.length
+          ? (sp.positions.length === 1 ? 'Place your card' : 'Place your cards')
+          : 'Read the spread') +
       '</button>' +
       '<button class="btn ghost" data-action="clear-board">Clear</button>' +
       '<button class="btn quiet" data-action="abandon">Choose a different spread</button>' +
@@ -679,7 +727,9 @@
     var here = state.draft.draws[state.picker.positionId];
     var chosen = here ? S.cardById(here.cardId) : null;
 
-    var h = '<div class="modal-backdrop" data-action="close-picker-bg"><div class="modal">' +
+    var h = '<div class="modal-backdrop" data-action="close-picker-bg">' +
+      '<div class="modal" role="dialog" aria-modal="true" aria-label="' +
+        esc('Choose the card you drew for ' + pos.name) + '">' +
       '<div class="modal-head">' +
         '<h3>' + esc(pos.name) + '</h3>' +
         '<button class="modal-close" data-action="close-picker">&times;</button>' +
@@ -693,11 +743,13 @@
           chip('swords', 'Swords') + chip('pentacles', 'Pentacles') +
         '</div>' +
       '</div>' +
-      '<div class="rev-toggle ' + (state.picker.reversed ? 'on' : '') + '" data-action="toggle-rev" style="margin-bottom:18px;width:max-content">' +
+      '<button type="button" class="rev-toggle ' + (state.picker.reversed ? 'on' : '') + '" data-action="toggle-rev"' +
+        ' aria-pressed="' + (state.picker.reversed ? 'true' : 'false') + '"' +
+        ' style="margin-bottom:18px;width:max-content">' +
         '<span class="sw"></span><span class="lbl">' +
         (state.picker.reversed ? 'Reversed — card is upside down' : 'Upright') +
         (chosen ? ' · applies to ' + esc(chosen.name) + ' now' : '') + '</span>' +
-      '</div>' +
+      '</button>' +
       '<div class="card-grid">' + pickerGrid(used) + '</div></div></div></div>';
 
     var div = document.createElement('div');
@@ -739,10 +791,31 @@
       esc(label) + '</button>';
   }
 
+  /* render() replaces the whole view, so whatever had focus before it is gone
+     and the keyboard is dumped back at the top of the document. A handler that
+     re-renders names what should hold focus once the new DOM exists, and
+     afterRender puts it there. */
+  function refocusAfterRender(sel) { state.refocus = sel; }
+
+  function applyRefocus() {
+    if (!state.refocus) return;
+    var el = document.querySelector(state.refocus);
+    state.refocus = null;
+    if (el && el.focus) el.focus();
+  }
+
   function closePicker() {
+    var posId = state.picker ? state.picker.positionId : null;
     state.picker = null;
     var m = document.querySelector('.modal-backdrop');
     if (m) m.remove();
+    /* Closing without choosing does not re-render, so the slot that opened the
+       picker is still on the page and can take focus straight back. Choosing a
+       card does re-render, and that path sets state.refocus instead. */
+    if (posId && !state.refocus) {
+      var back = document.querySelector('.slot-inner[data-pos="' + posId + '"]');
+      if (back && back.focus) back.focus();
+    }
   }
 
   /* ================= view: the reading ================= */
@@ -1671,8 +1744,7 @@
        a search engine. */
     h += '<p class="share-card">' +
       '<button class="btn quiet sm" data-action="copy-card-link" data-slug="' + cardSlug(c) + '">' +
-      'Copy a link to this card</button>' +
-      '<span>Opens as a plain page for anyone, no app needed.</span></p>';
+      'Copy a link to this card</button></p>';
 
     h += '</div></div></div>';
     return h;
@@ -2257,9 +2329,22 @@
   function viewSettings() {
     var s = S.store.settings();
     var all = S.store.readings();
+    /* Eight panels in one grid had no order a reader could name, so the page
+       was scanned by reading every heading. Grouping them by what someone came
+       here to do, with an index that jumps to each group, means the page can be
+       scanned by intent instead. The index reuses .learn-toc rather than
+       inventing a second pill component for the same job. */
     return '<div class="wrap view"><div class="page-head">' +
       '<div class="eyebrow">Settings</div><h1>Setup and data</h1></div>' +
 
+      '<div class="learn-toc set-index">' +
+        '<a href="#set-data">Data and backup</a>' +
+        '<a href="#set-reading">Reading</a>' +
+        '<a href="#set-ai">AI</a>' +
+        '<a href="#set-about">About Sage</a>' +
+      '</div>' +
+
+      '<p class="section-label" id="set-data">Data and backup</p>' +
       '<div class="set-grid">' +
 
       '<div class="panel"><h3>Back up your data</h3>' +
@@ -2276,6 +2361,11 @@
       '</div>' +
 
       offlinePanel() +
+
+      '</div>' +
+
+      '<p class="section-label" id="set-reading">Reading</p>' +
+      '<div class="set-grid">' +
 
         '<div class="panel"><h3>Your birth date</h3>' +
         '<label class="field"><span class="lab">Date of birth (optional)</span>' +
@@ -2307,12 +2397,22 @@
         '<div class="actions"><button class="btn ghost sm" data-action="save-settings">Save</button></div>' +
       '</div>' +
 
+      '</div>' +
+
+      '<p class="section-label" id="set-ai">AI</p>' +
+      '<div class="set-grid">' +
+
       '<div class="panel wide"><h3>AI readings (optional)</h3>' +
         '<p class="panel-lead">Add a key for any of these and readings gain a “Deepen with AI” button. ' +
         'Keys stay in this browser, go only to the provider they belong to, and are left out of exported backups.</p>' +
         providerFields(s) +
         '<div class="actions"><button class="btn ghost sm" data-action="save-settings">Save</button></div>' +
       '</div>' +
+
+      '</div>' +
+
+      '<p class="section-label" id="set-about">About Sage</p>' +
+      '<div class="set-grid">' +
 
       whatsNewPanel() +
 
@@ -2519,8 +2619,13 @@
 
       case 'flip': {
         captureQuestion();
-        var fp = state.draft.draws[el.getAttribute('data-pos')];
-        if (fp) { fp.reversed = !fp.reversed; render(); }
+        var fpId = el.getAttribute('data-pos');
+        var fp = state.draft.draws[fpId];
+        if (fp) {
+          fp.reversed = !fp.reversed;
+          refocusAfterRender('.flip[data-pos="' + fpId + '"]');
+          render();
+        }
         break;
       }
 
@@ -2540,6 +2645,7 @@
           cardId: el.getAttribute('data-id'),
           reversed: state.picker.reversed
         };
+        refocusAfterRender('.slot-inner[data-pos="' + state.picker.positionId + '"]');
         closePicker(); render(); break;
 
       case 'read': {
@@ -3084,6 +3190,7 @@
   }
 
   function afterRender() {
+    applyRefocus();
     watchWhatsNew();
     watchLearnSections();
     var ls = document.getElementById('libSearch');
