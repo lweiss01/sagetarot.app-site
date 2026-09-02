@@ -59,7 +59,7 @@
 
   'lovers': {
     short: 'A choice about what you actually value.',
-    up: 'This is more than romance. The Lovers is about a choice that defines who you are, which is why it turns up so often for decisions that look like relationships but are really about identity. Work out what you genuinely value, then choose in line with it. Where the card sits well, it also promises real partnership: two things that belong together, joined without either one shrinking.',
+    up: 'This is more than romance. The Lovers is about a choice that defines who you are, which is why it turns up so often for decisions that look like relationships but are really about identity. Work out what you value, rather than what you think you should, then choose in line with it. Where the card sits well, it also promises real partnership: two things that belong together, joined without either one shrinking.',
     rev: 'Something is out of line — either between you and another person, or between what you say you value and what you actually do each day. This card often marks a decision you have put off so long that circumstances are about to make it for you. It can also mean a connection where the attraction is real but you want different things from life, which is a harder problem than it first looks.'
   },
 
@@ -84,7 +84,7 @@
   'wheel': {
     short: 'Things are about to turn, and not by your hand.',
     up: 'This situation is about to change, and not entirely because of anything you do. The Wheel covers the part of life that is timing and luck — the things that shift while you are busy making other plans. Upright it usually favours you: an opening, a change of fortune, momentum coming back. Its deeper point is that every position on the wheel is temporary, which is reassuring at the bottom and worth remembering at the top.',
-    rev: 'Either the luck is running against you, or you are trying to stop something that is going to turn anyway. This can be a genuinely bad stretch, or the exhausting work of holding a phase in place past its natural end. Some of what is happening is not your fault and not yours to fix, and working out which part is which is most of the job.'
+    rev: 'Either the luck is running against you, or you are trying to stop something that is going to turn anyway. This can be a bad stretch, or the exhausting work of holding a phase in place past its natural end. Some of what is happening is not your fault and not yours to fix, and working out which part is which is most of the job.'
   },
 
   'justice': {
@@ -108,13 +108,13 @@
   'temperance': {
     short: 'Find the right mix. Adjust slowly.',
     up: 'The skill here is proportion. Temperance is about blending two things into something neither could be alone — work and rest, boldness and care, two people, two ideas. It recommends the unglamorous middle path and a longer timescale than you would like. The answer is not one or the other but the right ratio, and you find that by adjusting as you go rather than deciding upfront.',
-    rev: 'Something has gone to an extreme. That could be overdoing it or over-restricting it, a schedule with no give in it, a partnership where the balance is off, or impatience that keeps interrupting a process that only works slowly. It can also mean two things that genuinely do not mix and should be kept apart rather than forced together.'
+    rev: 'Something has gone to an extreme. That could be overdoing it or over-restricting it, a schedule with no give in it, a partnership where the balance is off, or impatience that keeps interrupting a process that only works slowly. It can also mean two things that do not mix and should be kept apart rather than forced together.'
   },
 
   'devil': {
     short: 'You are tied to something, and part of you likes it.',
     up: 'You are attached to something that is working for you in some way. That is the habit that soothes you, the relationship that flatters you, the job that pays too well to leave, the story about yourself that excuses everything. The Devil is not moralising about this. It just points at the chain and notes that you put it on yourself. Nothing changes until you admit what you are getting out of it.',
-    rev: 'The chain is loosening. This is the start of getting free: seeing the pattern clearly, naming the habit, walking out. It is genuinely good news, though the card is honest that the first stretch afterwards is uncomfortable and the pull backwards is strong. Occasionally it warns that you are suppressing something rather than dealing with it, which tends to bring it back worse.'
+    rev: 'The chain is loosening. This is the start of getting free: seeing the pattern clearly, naming the habit, walking out. It is good news, though the card is honest that the first stretch afterwards is uncomfortable and the pull backwards is strong. Occasionally it warns that you are suppressing something rather than dealing with it, which tends to bring it back worse.'
   },
 
   'tower': {
@@ -148,7 +148,7 @@
   },
 
   'world': {
-    short: 'Something has genuinely finished. Take the credit.',
+    short: 'Something is finished. Take the credit.',
     up: 'A cycle finishes and the pieces come together. This is arrival — the project delivered, the lesson actually learned all the way through, a chapter that closed properly instead of trailing off. It carries a note of travel and of a wider world opening up, because finishing here is less an ending than a graduation into something larger. Give yourself the credit.',
     rev: 'You are nearly there. This is the last ten percent that never gets done: the qualification not claimed, the trip not booked, the relationship that has arrived without either of you saying so. It can also mean an anticlimax — reaching the goal and finding it oddly flat, which usually means the goal was inherited rather than chosen.'
   }

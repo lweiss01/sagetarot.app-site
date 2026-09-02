@@ -28,17 +28,17 @@
   };
   P['wands-04'] = {
     short: 'A real good moment, shared with people.',
-    up: 'Something genuinely good has happened and it is worth marking: a homecoming, a wedding, a housewarming, a milestone big enough to stand on. This card is about happiness that is stable and shared, and it insists that arrivals get celebrated rather than absorbed and immediately built on.',
+    up: 'Something good has happened and it is worth marking: a homecoming, a wedding, a housewarming, a milestone big enough to stand on. This card is about happiness that is stable and shared, and it insists that arrivals get celebrated rather than absorbed and immediately built on.',
     rev: 'The celebration is thin, private or postponed. This can be tension at home, a milestone reached without feeling like you arrived anywhere, or a sense of belonging that has not quite formed. It is rarely a disaster — more a good thing that has not been allowed to land.'
   };
   P['wands-05'] = {
     short: 'Everyone wants something and nobody is coordinating.',
-    up: 'Lots of people want lots of things and nothing is organised. This is competition and crossed purposes rather than real hostility — a lot of noise and effort producing less than it should. It can be genuinely energising, but it is wasteful, and somebody needs to set the rules.',
+    up: 'Lots of people want lots of things and nothing is organised. This is competition and crossed purposes rather than real hostility — a lot of noise and effort producing less than it should. It can be energising, but it is wasteful, and somebody needs to set the rules.',
     rev: 'The conflict either goes underground or ends. That might be an argument avoided at the cost of never resolving it, tension swallowed and turned into anxiety, or the welcome exhaustion when a contest finally finishes. It also covers the moment people realise they wanted different things all along.'
   };
   P['wands-06'] = {
     short: 'You win, and people notice.',
-    up: 'This is recognition — the promotion, the acceptance, the moment your work is publicly acknowledged. It is different from private satisfaction: this card is about being seen, and it suggests accepting the credit gracefully rather than deflecting it. Good news is genuinely likely here.',
+    up: 'This is recognition — the promotion, the acceptance, the moment your work is publicly acknowledged. It is different from private satisfaction: this card is about being seen, and it suggests accepting the credit gracefully rather than deflecting it. Good news is likely here.',
     rev: 'The recognition does not arrive, goes to the wrong person, or turns up and feels empty. It can also mean a success held too tightly, where pride has started to alienate the people who helped. Sometimes it simply means a private achievement that does not need an audience.'
   };
   P['wands-07'] = {
@@ -106,7 +106,7 @@
   };
   P['cups-05'] = {
     short: 'A real loss — and you are only counting what you lost.',
-    up: 'Something is genuinely gone and grieving it is the correct response. This card sits with loss and regret honestly. But it is precise about the arithmetic: three things spilled, two still standing — and you cannot see what remains from where you are looking.',
+    up: 'Something is gone and grieving it is the correct response. This card sits with loss and regret honestly. But it is precise about the arithmetic: three things spilled, two still standing — and you cannot see what remains from where you are looking.',
     rev: 'You turn around. Acceptance arrives, what is left gets noticed, and forgiving yourself or someone else becomes possible. This is one of the more hopeful reversals in the deck: the grief has done its work and is starting to let go.'
   };
   P['cups-06'] = {
@@ -131,7 +131,7 @@
   };
   P['cups-10'] = {
     short: 'Lasting happiness, with other people in it.',
-    up: 'This is the full version of what the suit has been reaching for: family, home, belonging, happiness that includes other people and holds up over time. It is idealistic and the card knows it, but where it turns up the ideal is genuinely within reach or already quietly present.',
+    up: 'This is the full version of what the suit has been reaching for: family, home, belonging, happiness that includes other people and holds up over time. It is idealistic and the card knows it, but where it turns up the ideal is within reach or already quietly present.',
     rev: 'The picture and the reality do not match. Family strain, a home that looks right and does not feel right, or an idea of happiness you inherited rather than chose. It asks whether you are chasing your version of this or somebody else\'s.'
   };
   P['cups-11'] = {

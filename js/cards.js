@@ -124,7 +124,7 @@
     kwU:['turning point','luck','cycles','fate','momentum shift'],
     kwR:['resisting change','bad timing','a downturn','clinging to a phase'],
     up:'The situation is about to turn, and not entirely by your hand. The Wheel governs the portion of life that is timing, luck, and larger cycles — the things that change while you are making other plans. Upright it generally favours you: a shift arriving, an opening, momentum returning. Its deeper counsel is that every position on the wheel is temporary, which is a comfort at the bottom and a warning at the top.',
-    rev:'The wheel is turning against you, or you are trying to stop it. Reversed, this marks a downswing, an unlucky stretch, or — more usefully — the exhausting effort of holding a phase in place past its natural end. Some of what is happening is genuinely not your fault and not your responsibility to fix, and identifying which part is the work.',
+    rev:'The wheel is turning against you, or you are trying to stop it. Reversed, this marks a downswing, an unlucky stretch, or — more usefully — the exhausting effort of holding a phase in place past its natural end. Some of what is happening is not your fault and not your responsibility to fix, and identifying which part is the work.',
     sym:'The four living creatures of the corners — man, eagle, lion, ox — read books calmly while the wheel spins; the fixed signs of the zodiac are the still points. TARO/ROTA runs around the rim, readable in either direction. The sphinx sits at the top, the serpent descends, Anubis rises.',
     advice:'Change what you can this week and stop spending energy on the part that is simply timing.' },
 
@@ -160,7 +160,7 @@
     kwU:['balance','blending','moderation','patience','the middle way'],
     kwR:['excess','impatience','things not mixing','extremes'],
     up:'The art here is proportion. Temperance blends opposites into something neither could be alone — work and rest, boldness and care, two people, two ideas. It counsels the unglamorous middle path and a longer time horizon than you would like. Where it appears, the answer is not either/or but the right ratio, found by adjustment over time rather than declared in advance.',
-    rev:'Something has gone to extremes. Reversed, Temperance flags overindulgence or over-restriction, a schedule with no give, a partnership where the mixture is off, or impatience that keeps interrupting a process that only works slowly. It can also mean two elements that genuinely do not blend and should be kept separate rather than forced.',
+    rev:'Something has gone to extremes. Reversed, Temperance flags overindulgence or over-restriction, a schedule with no give, a partnership where the mixture is off, or impatience that keeps interrupting a process that only works slowly. It can also mean two elements that do not blend and should be kept separate rather than forced.',
     sym:'The angel pours between two cups with one foot on land and one in water — grounded and fluid at once. The path behind leads to a crown of light between mountains. Irises grow at the water\'s edge, for Iris the messenger; the square and triangle on the robe are matter and spirit combined.',
     advice:'Adjust the ratio rather than the plan. Small correction, repeated, beats a dramatic reset.' },
 
@@ -169,7 +169,7 @@
     kwU:['attachment','compulsion','shadow','materialism','the golden cage'],
     kwR:['breaking free','confronting the shadow','loosening chains','reclaimed power'],
     up:'You are bound to something, and part of you likes it. The Devil describes the attachments that are working for you in some way — the habit that soothes, the relationship that flatters, the job that pays too well to leave, the story about yourself that excuses everything. It is not moralistic; it simply shows the chain and notes that you put it on. Nothing changes until the payoff is admitted.',
-    rev:'The chain is loosening. Reversed, this is the beginning of freedom: seeing the pattern clearly, naming the compulsion, walking out. It is genuinely good news, though the card is honest that the first stretch after release is uncomfortable and the pull backwards is strong. Occasionally it warns of a shadow being suppressed rather than integrated, which returns it with interest.',
+    rev:'The chain is loosening. Reversed, this is the beginning of freedom: seeing the pattern clearly, naming the compulsion, walking out. It is good news, though the card is honest that the first stretch after release is uncomfortable and the pull backwards is strong. Occasionally it warns of a shadow being suppressed rather than integrated, which returns it with interest.',
     sym:'The two figures are chained — but the chains are loose enough to lift off over their heads. They have grown horns and tails, becoming what binds them. He is an inversion of the angel in The Lovers, on the same two figures: the same union, seen through compulsion instead of choice.',
     advice:'Name what the habit is giving you. You cannot put down something whose benefit you refuse to see.' },
 

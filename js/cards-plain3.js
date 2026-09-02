@@ -86,18 +86,18 @@
 
   P['pentacles-01'] = {
     short: 'A solid opportunity. Take it and start.',
-    up: 'Something practical is being offered — a job, an income, a home, a resource, a genuinely useful opportunity. Unlike the other beginnings in the deck this one has weight and you can actually hold it. It needs planting rather than admiring: nothing happens while it sits in your hand.',
+    up: 'Something practical is being offered — a job, an income, a home, a resource. Unlike the other beginnings in the deck this one has weight and you can actually hold it. It needs planting rather than admiring: nothing happens while it sits in your hand.',
     rev: 'The opportunity slips, or it was never as solid as it looked. Bad timing, a foundation that will not take the weight, or a chance not taken and now gone. It can also mean money or security delayed rather than denied.'
   };
   P['pentacles-02'] = {
     short: 'Juggling two things, and just about managing.',
     up: 'Two demands, one pair of hands, and you are actually coping. This is balance kept in motion rather than resolved — the money, the schedule, the two jobs, the competing priorities. It works for a while and it requires staying light on your feet.',
-    rev: 'The juggling fails. Too many commitments, something dropped, time or money that no longer balances. It usually means one thing has to be genuinely put down rather than shuffled faster.'
+    rev: 'The juggling fails. Too many commitments, something dropped, time or money that no longer balances. It usually means one thing has to be put down rather than shuffled faster.'
   };
   P['pentacles-03'] = {
     short: 'Skilled work, done properly, with other people.',
     up: 'This is craft: competence recognised, a team where each person actually contributes their expertise, the early stage of building something that will last. It rewards doing the job well over doing it fast.',
-    rev: 'The collaboration is off. Expertise ignored, credit given to the wrong person, work rushed to a standard nobody is proud of, or roles nobody has defined. It can also mean you are underselling a skill you genuinely earned.'
+    rev: 'The collaboration is off. Expertise ignored, credit given to the wrong person, work rushed to a standard nobody is proud of, or roles nobody has defined. It can also mean you are underselling a skill you earned.'
   };
   P['pentacles-04'] = {
     short: 'Holding on tightly. It works, and it costs you.',

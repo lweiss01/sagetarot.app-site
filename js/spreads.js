@@ -104,11 +104,11 @@
     blurb:'A decision spread. The situation at centre, with what each of two options offers and what each will cost you.',
     cols:3, rows:3,
     positions:[
-      { id:'a-gain', name:'Option A — What It Offers', q:'What the first path genuinely gives you.',
+      { id:'a-gain', name:'Option A — What It Offers', q:'What the first path actually gives you.',
         lead:'As for what the first path offers,', col:1, row:1 },
       { id:'situation', name:'The Situation', q:'The decision as it truly is, beneath how it feels.',
         lead:'Beginning with the situation itself,', col:2, row:2 },
-      { id:'b-gain', name:'Option B — What It Offers', q:'What the second path genuinely gives you.',
+      { id:'b-gain', name:'Option B — What It Offers', q:'What the second path actually gives you.',
         lead:'As for what the second path offers,', col:3, row:1 },
       { id:'a-cost', name:'Option A — What It Costs', q:'What the first path takes from you.',
         lead:'As for what the first path will cost you,', col:1, row:3 },

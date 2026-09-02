@@ -280,7 +280,7 @@
         ? 'Worth saying plainly: you drew no Major Arcana at all — none of the 22 big-picture cards about fate and turning points. ' +
           'Everything here is ordinary, workable, human-scale material, which means this really is within your power to change.'
         : 'There is not a single Major Arcana here, which is worth saying plainly: nothing in this spread is fate. ' +
-          'This is a situation made entirely of ordinary, workable, human-scale material — which means it is genuinely within your power to change.';
+          'This is a situation made entirely of ordinary, workable, human-scale material — which means it is within your power to change.';
     } else if (a.majors.length === 1 && a.n >= 4) {
       opener += plain
         ? 'One Major Arcana card sits among otherwise everyday cards. The Major Arcana are the 22 big-picture cards, so ' +
@@ -709,9 +709,9 @@
           SUIT_DOMAIN[v][a.dominantSuit] + '. Solutions attempted anywhere else will feel like effort without traction.';
     } else {
       tone = plain
-        ? 'The spread is balanced enough that no single force is deciding this. That means the outcome is genuinely open, and small ' +
+        ? 'The spread is balanced enough that no single force is deciding this. That means the outcome is still open, and small ' +
           'deliberate choices will count for more than they usually do.'
-        : 'The spread is balanced enough that no single force is deciding this. That means the outcome is genuinely open, ' +
+        : 'The spread is balanced enough that no single force is deciding this. That means the outcome is still open, ' +
           'and small deliberate choices will have more effect than they usually do.';
     }
     out.push(tone);

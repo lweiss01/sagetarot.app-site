@@ -2018,7 +2018,7 @@
       '<div class="note-card"><h4>What these are and are not</h4>' +
       '<p>The sign cards are simply the deck read backwards — those attributions are printed on every card page ' +
       'under "Attribution", and nothing about them requires your birth data beyond the date. The birth and year ' +
-      'cards are a twentieth-century numerology practice, and readers genuinely disagree about the method; ' +
+      'cards are a twentieth-century numerology practice, and readers disagree about the method; ' +
       'Sage uses ' + esc(S.BIRTH_METHOD) + ', which is the most common variant. None of this changes what a card ' +
       'means when you draw it.</p></div>';
 

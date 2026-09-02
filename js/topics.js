@@ -29,7 +29,7 @@
     blurb:'A job, a role, a project, a business, a colleague.',
     frame:'You marked this as a question about work, so read every card as describing something concrete about your working life — the role, the people in it, the money, and what you actually want out of it.',
     suits:{
-      wands:'Wands in a work question is ambition and appetite: whether you genuinely want this job, this project, this promotion — and whether you have any energy left for it. Wands turning up here is usually asking whether the wanting is still real or whether you are running on habit.',
+      wands:'Wands in a work question is ambition and appetite: whether you want this job, this project, this promotion — and whether you have any energy left for it. Wands turning up here is usually asking whether the wanting is still real or whether you are running on habit.',
       cups:'Cups in a work question is the human side of the job: your relationships with the people there, whether you feel valued, and what the work is doing to you emotionally. Cups here often means the problem is not the work itself.',
       swords:'Swords in a work question is the politics and the plain facts: what is being said, what is being decided above your head, the conversation you have been avoiding, and the story you tell yourself about your own competence.',
       pentacles:'Pentacles in a work question is the material reality of it: pay, security, hours, commute, your health, and whether the numbers actually work. Pentacles here asks you to stop discussing the job in the abstract.'

@@ -145,7 +145,7 @@
     img:'Pents01.jpg',
     kwU:['tangible opportunity','a new resource','prosperity beginning','a seed'],
     kwR:['missed opportunity','poor timing','a shaky foundation','delayed material gain'],
-    up:'Something solid is offered. The Ace of Pentacles is the material beginning — a job, an income stream, a home, a resource, a genuinely practical opportunity. Unlike the other aces it comes with weight and can actually be held. It requires planting rather than admiring: this seed does nothing in your hand.',
+    up:'Something solid is offered. The Ace of Pentacles is the material beginning — a job, an income stream, a home, a resource. Unlike the other aces it comes with weight and can actually be held. It requires planting rather than admiring: this seed does nothing in your hand.',
     rev:'Reversed, the opportunity slips or was never as solid as it looked. Bad timing, a foundation that will not bear weight, or a material chance not taken and now gone. It can also mean prosperity delayed rather than denied.',
     sym:'A hand offers a single large pentacle above a walled garden in full bloom, with an arched gateway leading out to mountains. The gate is open. The pentacle floats — it has not been planted yet.',
     advice:'Plant it this week. Open the account, sign the thing, book the first hour.' },
@@ -164,7 +164,7 @@
     kwU:['craftsmanship','collaboration','skill recognised','building well','apprenticeship'],
     kwR:['poor teamwork','work undervalued','mediocre effort','ignoring expertise'],
     up:'Skilled work, done with others, on something that will last. The Three of Pentacles is the card of craft — competence recognised, a team where each person contributes their actual expertise, the early stages of building something properly. It rewards doing the job well over doing it fast.',
-    rev:'Reversed, the collaboration is off. Expertise ignored, credit misallocated, work rushed to a standard nobody is proud of, or a team where roles are unclear. It can also mean you are underselling skill you have genuinely earned.',
+    rev:'Reversed, the collaboration is off. Expertise ignored, credit misallocated, work rushed to a standard nobody is proud of, or a team where roles are unclear. It can also mean you are underselling skill you have earned.',
     sym:'A sculptor stands on a bench in a cathedral while a monk and a nobleman consult plans with him — labour, faith, and money at the same table, all three necessary. The three pentacles are carved into the arch: already part of the structure.',
     advice:'Bring in the person who actually knows. Then do it to a standard you would sign.' },
 

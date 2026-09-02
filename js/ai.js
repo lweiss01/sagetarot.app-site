@@ -260,7 +260,7 @@
       (rec.question ? 'The question was: ' + rec.question + '\n' : '') +
       'The spread was: ' + spreadName + '\n\n' + body + '\n\n' +
       'Write a short note — three or four short paragraphs at most — on how these readings compare. ' +
-      'Say plainly where they agreed, and be specific about where they genuinely diverged and what each one saw that ' +
+      'Say plainly where they agreed, and be specific about where they diverged and what each one saw that ' +
       'the others missed. Divergence is the interesting part, so do not smooth it over into a consensus. ' +
       'Where they disagree, say which reading you find more persuasive and why. ' +
       'Write in plain English, address the person who drew the cards directly, and do not use headings, bullet points ' +
