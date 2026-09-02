@@ -411,8 +411,28 @@ input::placeholder,textarea::placeholder{color:var(--text-faint);}
 .working,.voice-sample > div,.in-short,.acc-note,.guest-bar,.guest-toggle,
 .council-summary,.mine-edit,.deck-compare,.consent-state,.status-row,
 .toast,.card-face .rev-flag,.diag-grid .d,
-.spread-card .tag,.kw span,.learn-toc a,.topic-tag,.dc-live{
+.learn-toc a{
   border-radius:var(--radius);
+}
+
+/* Shape is an affordance here, and the rule was already in this file before
+   the radius pass: .chip is interactive and section 5 makes it a rectangle.
+   So a rectangle means you can press it and a pill means you cannot.
+
+   The radius pass flattened four static labels into rectangles and broke that,
+   which showed up worst on a card page, where the Upright and Reversed
+   keywords came to look exactly like the Learn contents links beside them and
+   only one of the two does anything. They are pills again, named here so the
+   distinction is visible in the same place as the radius decision rather than
+   sitting silently in styles.css waiting to be flattened a second time.
+
+   Interactive keeps --radius: .btn, .chip, .learn-toc a, .rate, .ai-tab,
+   .rev-toggle, .quiz-opt, and the card tiles. */
+.kw span,
+.topic-tag,
+.spread-card .tag,
+.dc-live{
+  border-radius:99px;
 }
 
 /* ---------- 6c. card placeholders ----------
