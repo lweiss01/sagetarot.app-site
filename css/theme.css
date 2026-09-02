@@ -594,6 +594,50 @@ nav.main .theme-toggle:hover{color:var(--text);border-color:var(--accent);backgr
     padding-left:47px;font-size:.5rem;letter-spacing:.22em;margin-top:3px;
   }
 
+  /* ---- Welcome: the button was 1.4 screens down ----
+
+     Measured at 375x812: "Start fresh" sat at 1158px, behind three stacked
+     explanation blocks that are side by side on a desktop and full width here.
+     A first-time visitor on a phone met a headline, a lede, and roughly 700px
+     of prose about data storage before any way to begin.
+
+     The order changes, not the content: decide first, read the reassurance
+     after. This is the audit's own Welcome advice, which desktop already
+     follows because the three blocks sit in one row there. */
+  .welcome-inner{display:flex;flex-direction:column;}
+  .welcome-inner .eyebrow{order:1;}
+  .welcome-inner h1{order:2;}
+  .welcome-inner .lede{order:3;margin-bottom:28px;}
+  .welcome-actions{order:4;margin-bottom:8px;}
+  .welcome-points{order:5;margin-bottom:0;}
+  .welcome-inner input[type=file]{order:6;}
+
+  /* ---- Card detail: the card's name was below its own metadata ----
+
+     .detail is two columns that stack, and the left one holds the artwork AND
+     the six-row metadata table. Measured at 375x812: art at 257px, table at
+     848px, and the card's NAME at 1132px, so a reader scrolled past the
+     picture and every metadata row before learning which card they had opened.
+
+     display:contents promotes both columns' children into the flex container,
+     which is what makes the art and the table separable without touching the
+     markup or the desktop layout. Everything not named here keeps order 0 and
+     stays in document order, so the right column reads name, meaning, then
+     interpretation exactly as written. Metadata is reference material and goes
+     to the end. */
+  .detail{display:flex;flex-direction:column;gap:0;}
+  .detail > div{display:contents;}
+  .detail .art{order:-1;margin-bottom:24px;}
+  .detail .meta-table{order:1;margin-top:30px;}
+  .detail .acc-note{order:1;}
+
+  /* Reordering alone was not enough: a full-bleed card at 375px is 573px tall
+     on its own, so the name still landed at 832px. Nothing is cropped, the
+     card is just given its edges back, which is closer to how a card actually
+     looks in a hand than an image bled to the gutters. Measured: name 832 to
+     705, and the one-line meaning 900 to 773, both now on the first screen. */
+  .detail .art{max-width:78%;margin-left:auto;margin-right:auto;}
+
   /* Reclaiming the vertical space that pushed the Deck search and filters
      below the fold on a 375x812 screen. */
   .view{padding-top:28px;}
