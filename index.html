@@ -113,11 +113,16 @@
 
       /* Visit sagetarot.app/?ga_debug=1 to make this session show up in
          Analytics → Admin → DebugView, which reports within seconds instead of
-         the delay on the normal reports. Debug hits are kept out of the ordinary
-         reports, so this is safe to leave in. */
-      gtag('config', 'G-FTYHWRG9RH', {
-        debug_mode: /[?&]ga_debug=1/.test(location.search)
-      });
+         the delay on the normal reports.
+
+         The field is ADDED rather than set, because gtag treats the presence of
+         debug_mode as the switch: passing false still turns debug on. Sending
+         it on every page view flagged every visitor as developer traffic, and
+         with a developer-traffic filter active in the property that empties the
+         ordinary reports while Realtime carries on showing people. */
+      var gaConfig = {};
+      if (/[?&]ga_debug=1/.test(location.search)) gaConfig.debug_mode = true;
+      gtag('config', 'G-FTYHWRG9RH', gaConfig);
 
       var s = document.createElement('script');
       s.async = true;
