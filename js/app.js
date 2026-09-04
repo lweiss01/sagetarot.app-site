@@ -1572,7 +1572,7 @@
      editor from the store — where nothing was saved yet — and silently threw
      away whatever had been typed into the first box. Toggling visibility on
      markup that already exists cannot lose anything. */
-  function meaningEditor(card, reversed, compact) {
+  function meaningEditor(card, reversed, compact, extra) {
     var id = card.id;
     var any = null, rev = null;
     S.store.meaningsForCard(id).forEach(function (m) {
@@ -1583,7 +1583,8 @@
     if (!meaningOpen(id)) {
       return '<div class="mine-inline">' +
         '<button class="btn quiet sm mine-add" data-action="meaning-open" data-id="' + esc(id) + '">' +
-        ((any || rev) ? 'Edit your meaning' : '+ Add your meaning') + '</button></div>';
+        ((any || rev) ? 'Edit your meaning' : '+ Add your meaning') + '</button>' +
+        (extra || '') + '</div>';
     }
 
     var rows = compact ? 3 : 4;
@@ -1735,8 +1736,14 @@
     var prev = idx > 0 ? S.CARDS[idx - 1] : null;
     var next = idx >= 0 && idx < S.CARDS.length - 1 ? S.CARDS[idx + 1] : null;
 
-    /* Your own meaning, under everything the app has to say about the card. */
-    h += '<div class="mine-section">' + meaningBlock(c, false, true) + meaningEditor(c, false, false) + '</div>';
+    /* Your own meaning, under everything the app has to say about the card, with
+       sharing beside it. Both are things you do to this card, while prev and
+       next go somewhere else, and the two used to be interleaved. */
+    var shareBtn = '<button class="btn quiet sm" data-action="share-card" data-slug="' + cardSlug(c) +
+      '" data-name="' + esc(c.name) + '">Share this card</button>';
+
+    h += '<div class="mine-section">' + meaningBlock(c, false, true) +
+      meaningEditor(c, false, false, shareBtn) + '</div>';
 
     h += '<nav class="card-prevnext">' +
       (prev ? '<a href="#/card/' + cardSlug(prev) + '" data-action="open-card" data-id="' + prev.id + '">← ' +
@@ -1744,13 +1751,6 @@
       (next ? '<a href="#/card/' + cardSlug(next) + '" data-action="open-card" data-id="' + next.id + '">' +
         esc(next.name) + ' →</a>' : '<span></span>') +
       '</nav>';
-
-    /* Copies rather than navigates — following it would eject you out of the
-       app into the static page, which is only there for people arriving from
-       a search engine. */
-    h += '<p class="share-card">' +
-      '<button class="btn quiet sm" data-action="copy-card-link" data-slug="' + cardSlug(c) + '">' +
-      'Copy a link to this card</button></p>';
 
     h += '</div></div></div>';
     return h;
@@ -2914,8 +2914,19 @@
         toast('Birth date removed.'); render(); break;
       }
 
-      case 'copy-card-link': {
+      case 'share-card': {
+        /* The static page, not the address bar. Arriving on /cards/the-tower.html
+           rewrites the URL to the in-app route, so whatever the browser's own
+           share would hand out is the app rather than the page with the meaning
+           in its markup and a preview card on it. */
         var link = location.origin + '/cards/' + el.getAttribute('data-slug') + '.html';
+        var title = el.getAttribute('data-name') || 'Sage';
+
+        if (navigator.share) {
+          navigator.share({ title: title + ' — tarot card meaning', url: link })
+            .catch(function () { /* dismissing the sheet is not an error */ });
+          break;
+        }
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(link)
             .then(function () { toast('Link copied.'); })
@@ -3197,6 +3208,15 @@
 
   function afterRender() {
     applyRefocus();
+
+    /* The footer link to the card index is there so a crawler can reach /cards/
+       from the homepage, and it stays in the markup on every view. On a card
+       view it is the fourth navigation control in a row, after prev, next and
+       share, so it is hidden rather than removed: the served HTML is unchanged
+       and the homepage still shows it. */
+    var footCards = document.querySelector('.site-foot .foot-cards');
+    if (footCards) footCards.hidden = (state.view === 'card');
+
     watchWhatsNew();
     watchLearnSections();
     var ls = document.getElementById('libSearch');
