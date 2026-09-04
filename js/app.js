@@ -1124,9 +1124,15 @@
         '<p>' + esc(r.error) + '</p></div>';
     });
 
+    /* A saved AI pass outlives the key that made it: export on the laptop,
+       import on the phone, or simply remove a key, and there is a run to show
+       with no provider behind it. Reading primary.name here took the whole
+       reading view down with it. */
     h += '<div class="actions">' +
-      '<button class="btn quiet sm" data-action="ai-deepen"' + (netDown() ? ' disabled' : '') + '>' +
-        (state.aiBusy ? 'Working…' : 'Ask ' + esc(primary.name) + ' again') + '</button>' +
+      (primary
+        ? '<button class="btn quiet sm" data-action="ai-deepen"' + (netDown() ? ' disabled' : '') + '>' +
+            (state.aiBusy ? 'Working…' : 'Ask ' + esc(primary.name) + ' again') + '</button>'
+        : '<button class="btn quiet sm" data-action="goto-settings">Add a key to ask again</button>') +
       (configured.length > 1 ? '<button class="btn quiet sm" data-action="ai-council"' +
         (netDown() ? ' disabled' : '') + '>' +
         (state.aiBusy ? 'Working…' : 'Convene the council') + '</button>' : '') +

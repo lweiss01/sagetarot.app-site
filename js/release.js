@@ -54,6 +54,19 @@
 
   S.RELEASES = [
     {
+      version: '2.3.0',
+      date: '2026-09-04',
+      notable: true,
+      headline: 'Themes reads more of your journal',
+      body: 'The Themes page now looks at which part of the deck your reversals land in, names a card ' +
+            'that has come up the same way up every time you have met it, counts a repeated stage across ' +
+            'separate readings rather than inside one spread, and says how much of a quiet suit you have ' +
+            'ever met. Each note measures against your own journal, so nothing fires just because a ' +
+            'threshold was set for someone else.',
+      link: '#/journal/themes',
+      linkLabel: 'Open Themes'
+    },
+    {
       version: '2.2.0',
       date: '2026-08-30',
       notable: false,

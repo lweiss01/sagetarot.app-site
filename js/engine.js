@@ -247,7 +247,7 @@
 
   /* ---------- overview ---------- */
 
-  function overview(spread, draws, a, question, r, v) {
+  function overview(spread, draws, a, question, r, v, ctx) {
     var out = [];
     var plain = v === 'plain';
 
@@ -255,14 +255,14 @@
     if (question) {
       opener = plain
         ? 'You asked: “' + question + '” — and drew ' + a.n + (a.n === 1 ? ' card' : ' cards') +
-          ' into the ' + spread.name + ' layout. '
+          ' into the ' + bareName(spread.name) + ' layout. '
         : 'You asked: “' + question + '” — and drew ' + a.n + (a.n === 1 ? ' card' : ' cards') +
-          ' into the ' + spread.name + '. ';
+          ' into the ' + bareName(spread.name) + '. ';
     } else {
       opener = plain
-        ? 'A ' + spread.name + ' reading, ' + a.n + (a.n === 1 ? ' card' : ' cards') + ', with no question written down. ' +
+        ? 'A ' + bareName(spread.name) + ' reading, ' + a.n + (a.n === 1 ? ' card' : ' cards') + ', with no question written down. ' +
           'That is fine — often the cards end up showing you what the question was. '
-        : 'A ' + spread.name + ' reading, ' + a.n + (a.n === 1 ? ' card' : ' cards') + ', drawn without a stated question — ' +
+        : 'A ' + bareName(spread.name) + ' reading, ' + a.n + (a.n === 1 ? ' card' : ' cards') + ', drawn without a stated question — ' +
           'which usually means the reading will tell you what the question was. ';
     }
 
@@ -339,8 +339,7 @@
     if (a.n >= 3) {
       if (a.reversedRatio >= 0.6) {
         out.push(plain
-          ? 'Most of your cards came out reversed — ' + a.reversed + ' of ' + a.n + '. A reversed card is one that came out of the deck upside down. ' +
-            'It does not mean the opposite of the upright meaning; it usually means that energy is blocked, held inside, delayed or overdone. ' +
+          ? 'Most of your cards came out reversed — ' + a.reversed + ' of ' + a.n + '. ' + reversalGloss(ctx, plain) +
             'So read this as a situation where the right forces are present but not flowing outward yet. Something is being held in.'
           : 'Most of this spread is reversed — ' + a.reversed + ' of ' + a.n + '. Heavy reversal does not mean bad news; ' +
             'it means blocked, internalised or delayed energy. Read this as a situation where the right forces are present but not flowing outward yet. ' +
@@ -353,8 +352,8 @@
             'and whatever these cards describe, they describe it happening in plain sight.');
       } else if (a.reversedRatio >= 0.3) {
         out.push(plain
-          ? a.reversed + ' of your ' + a.n + ' cards came out reversed, meaning upside down. Reversed usually means that card\'s energy is blocked, ' +
-            'turned inward or delayed rather than reversed in meaning — so those positions are the pressure points of this spread.'
+          ? a.reversed + ' of your ' + a.n + ' cards came out reversed. ' + reversalGloss(ctx, plain) +
+            'Those positions are the pressure points of this spread.'
           : 'A meaningful minority is reversed — ' + a.reversed + ' of ' + a.n + '. Those are the places where the energy is turned inward or ' +
             'stuck, and they are worth reading as the pressure points of the spread.');
       }
@@ -366,7 +365,11 @@
   /* ---------- per-card interpretation ---------- */
 
   var ORIENT = {
-    plain: { up: ['is upright', 'came out upright'], rev: ['is reversed — it came out upside down', 'came out reversed, meaning upside down'] },
+    /* The plain forms used to carry their own gloss ('is reversed — it came out
+       upside down') on every reversed card, which put the explanation two and
+       three times into one reading. What a reversal means is now said once, by
+       reversalGloss() below, and these just name the orientation. */
+    plain: { up: ['is upright', 'came out upright'], rev: ['is reversed', 'came out reversed'] },
     trad:  { up: ['stands upright', 'sits upright', 'comes through cleanly', 'reads open and forward'],
              rev: ['arrives reversed', 'comes through reversed', 'lies reversed', 'turns up reversed'] }
   };
@@ -374,7 +377,7 @@
   var POSITION_TURN = {
     plain: [
       'For this position, that comes down to {gloss}.',
-      'In the {pos} spot, that means {gloss}.',
+      'In the {posBare} spot, that means {gloss}.',
       'Read against {pos}, the emphasis lands on {gloss}.',
       'What that means here, for {pos}, is {gloss}.'
     ],
@@ -384,6 +387,36 @@
       'Set in {pos}, the card is pointing at {gloss}.',
       'For {pos} specifically, the emphasis falls on {gloss}.',
       'Read against {pos}, what comes forward is {gloss}.'
+    ]
+  };
+
+  /* What a reversal means, said once per reading. The overview claims it when a
+     reversal note fires there; otherwise the first reversed card does. Plain
+     voice only: the traditional voice never stacked the definition this way. */
+  function reversalGloss(ctx, plain) {
+    if (!plain || !ctx || ctx.explainedReversal) return '';
+    ctx.explainedReversal = true;
+    return 'A reversed card is one that came out of the deck upside down. It does not mean the opposite of the ' +
+           'upright meaning; it usually means that energy is blocked, kept inside, delayed, or being overdone. ';
+  }
+
+  /* Several positions are named with a leading article — The Card, The Crossing,
+     The Heart of the Matter — so a template that supplies its own article has to
+     be handed the bare name, or the reading says 'in the The Card spot'. */
+  function bareName(name) { return String(name).replace(/^The\s+/, ''); }
+
+  /* And a one-card spread has no position worth naming: its only position is
+     called The Card, which makes every positional phrase circular. */
+  var SOLO_TURN = {
+    plain: [
+      'For this one card, that comes down to {gloss}.',
+      'What that means here is {gloss}.',
+      'Standing on its own, the emphasis lands on {gloss}.'
+    ],
+    trad: [
+      'On its own, the card lands as {gloss}.',
+      'Standing alone, it reads as {gloss}.',
+      'Read singly, what comes forward is {gloss}.'
     ]
   };
 
@@ -404,16 +437,15 @@
     var orient = pick(ORIENT[v][rev ? 'rev' : 'up'], r);
     var p1 = pos.lead + ' ' + card.name + ' ' + orient + '.';
 
-    /* Explain reversal once per reading, the first time one turns up. */
-    if (plain && rev && !ctx.explainedReversal) {
-      ctx.explainedReversal = true;
-      p1 += ' (Reversed does not flip the meaning on its head — it usually means this card\'s energy is blocked, ' +
-            'kept inside, delayed, or being overdone.)';
+    if (rev) {
+      var g = reversalGloss(ctx, plain);
+      if (g) p1 += ' (' + g.trim() + ')';
     }
     paras.push(p1 + ' ' + body);
 
-    var turn = pick(POSITION_TURN[v], r)
+    var turn = pick(spread.positions.length === 1 ? SOLO_TURN[v] : POSITION_TURN[v], r)
       .replace('{gloss}', gloss(card, rev))
+      .replace('{posBare}', bareName(pos.name))
       .replace('{pos}', pos.name);
     paras.push(turn + ' ' + card.advice);
 
@@ -510,7 +542,7 @@
       out.push({
         title: rep.cards.length + ' × ' + info.label,
         text: plain
-          ? names + '. Cards of the same number turning up together is worth noticing — every suit runs from Ace to Ten and then ' +
+          ? names + '. Cards of the same number appearing together is worth noticing — every suit runs from Ace to Ten and then ' +
             'four court cards, the Pages, Knights, Queens and Kings, so a number describes a stage in a process. ' + info.label + ' are about ' + info.plain + '. ' +
             'Seeing them ' + (rep.cards.length > 2 ? rep.cards.length + ' times' : 'twice') + ' in one spread suggests that stage is where ' +
             'you currently are — and in more than one area of your life at the same time.'
@@ -636,7 +668,7 @@
 
   /* ---------- synthesis ---------- */
 
-  function synthesis(spread, byPos, a, entries, inter, r, v) {
+  function synthesis(spread, byPos, a, entries, inter, r, v, ctx) {
     var out = [];
     var plain = v === 'plain';
     var spine = (SPINE[spread.id] || []).map(function (id) { return byPos[id]; }).filter(Boolean);
@@ -674,9 +706,8 @@
       var only = S.cardById(entries[0].cardId);
       if (entries[0].reversed) {
         tone = plain
-          ? 'Your one card came out reversed, so read it as energy that is turned inward, held back or delayed rather than ' +
-            'flowing out into the world. With a single card there is nothing to weigh it against — which makes it a prompt ' +
-            'to sit with rather than a verdict.'
+          ? 'Your one card came out reversed. ' + reversalGloss(ctx, plain) +
+            'With a single card there is nothing to weigh it against — which makes it a prompt to sit with rather than a verdict.'
           : 'The single card is reversed: this energy is turned inward, blocked or delayed rather than expressed. ' +
             'With nothing to weigh it against, take it as a prompt rather than a verdict.';
       } else if (only && only.arcana === 'major') {
@@ -804,6 +835,12 @@
     var byPos = {};
     draws.forEach(function (d) { byPos[d.positionId] = d; });
 
+    /* The overview is read first, so it gets first claim on explaining a
+       reversal. Building it before the card entries keeps the page in the same
+       order as the code. */
+    var over = overview(spread, draws, a, question, r, v, ctx);
+    if (T && T.frame) over.splice(1, 0, T.frame);
+
     var entries = [];
     spread.positions.forEach(function (pos) {
       var d = byPos[pos.id];
@@ -813,9 +850,6 @@
     });
 
     var inter = interactions(spread, byPos, a, v, ctx);
-
-    var over = overview(spread, draws, a, question, r, v);
-    if (T && T.frame) over.splice(1, 0, T.frame);
 
     return {
       voice: v,
@@ -829,7 +863,7 @@
       interactions: inter,
       topical: topical(a, entries, topicId),
       patterns: patterns(a, entries, v),
-      synthesis: synthesis(spread, byPos, a, entries, inter, r, v),
+      synthesis: synthesis(spread, byPos, a, entries, inter, r, v, ctx),
       advice: adviceList(spread, byPos, a, v, topicId),
       stats: {
         n: a.n, majors: a.majors.length, reversed: a.reversed,
@@ -846,47 +880,149 @@
     var v = voice || S.voice();
     var plain = v === 'plain';
 
-    var freq = {}, suitTotal = { wands:0, cups:0, swords:0, pentacles:0 };
+    /* Deck order, so ties break the same way on every render. */
+    var deckIndex = {};
+    for (var di = 0; di < S.CARDS.length; di++) deckIndex[S.CARDS[di].id] = di;
+
+    var SUIT_ORDER = ['wands', 'cups', 'swords', 'pentacles'];
+    var PARTS = ['wands', 'cups', 'swords', 'pentacles', 'major'];
+
+    var freq = {};
+    var suitTotal = { wands:0, cups:0, swords:0, pentacles:0 };
+    var suitMet   = { wands:{}, cups:{}, swords:{}, pentacles:{} };
+    var partTotal = { wands:0, cups:0, swords:0, pentacles:0, major:0 };
+    var partRev   = { wands:0, cups:0, swords:0, pentacles:0, major:0 };
     var majorTotal = 0, cardTotal = 0, revTotal = 0;
-    var numTotal = {};
+    var numTotal = {}, numRev = {}, numReadings = {};
+    var topicCount = {}, taggedReadings = 0;
 
     readings.forEach(function (R) {
-      var seen = {};
+      var seen = {}, seenNum = {};
+      var t = R.topic || 'none';
+      if (t !== 'none') { taggedReadings++; topicCount[t] = (topicCount[t] || 0) + 1; }
       (R.draws || []).forEach(function (d) {
         var c = S.cardById(d.cardId);
         if (!c) return;
+        var part = c.arcana === 'major' ? 'major' : c.suit;
         cardTotal++;
         if (d.reversed) revTotal++;
+        partTotal[part]++;
+        if (d.reversed) partRev[part]++;
         if (c.arcana === 'major') majorTotal++;
-        else suitTotal[c.suit]++;
-        numTotal[c.num] = (numTotal[c.num] || 0) + 1;
-        if (!freq[c.id]) freq[c.id] = { card:c, count:0, reversedCount:0, readings:[] };
+        else {
+          suitTotal[c.suit]++;
+          suitMet[c.suit][c.id] = 1;
+          /* Stages are a minor-arcana idea. The Magician is not an Ace. */
+          numTotal[c.num] = (numTotal[c.num] || 0) + 1;
+          if (d.reversed) numRev[c.num] = (numRev[c.num] || 0) + 1;
+          if (!seenNum[c.num]) { numReadings[c.num] = (numReadings[c.num] || 0) + 1; seenNum[c.num] = 1; }
+        }
+        if (!freq[c.id]) freq[c.id] = { card:c, count:0, reversedCount:0, readings:[], uprightReadings:0, reversedReadings:0 };
         freq[c.id].count++;
         if (d.reversed) freq[c.id].reversedCount++;
-        if (!seen[c.id]) { freq[c.id].readings.push({ id:R.id, date:R.date, question:R.question }); seen[c.id] = 1; }
+        if (!seen[c.id]) {
+          freq[c.id].readings.push({ id:R.id, date:R.date, question:R.question });
+          if (d.reversed) freq[c.id].reversedReadings++; else freq[c.id].uprightReadings++;
+          seen[c.id] = 1;
+        }
       });
     });
 
-    var recurring = Object.keys(freq).map(function (k) { return freq[k]; })
-      .filter(function (f) { return f.readings.length >= 2; })
-      .sort(function (x, y) { return y.readings.length - x.readings.length || y.count - x.count; });
-
-    var suitRank = Object.keys(suitTotal).map(function (s) { return { suit:s, n:suitTotal[s] }; })
-      .sort(function (x, y) { return y.n - x.n; });
-
     var minorTotal = cardTotal - majorTotal;
+    var revRate = cardTotal ? revTotal / cardTotal : 0;
+    var revPct = Math.round(revRate * 100);
+
+    /* Reversals in Sage are set by hand and reading them is optional, so there
+       is no natural rate to compare a reader against. Every orientation note
+       derives its threshold from the reader's own rate, and the whole family
+       goes silent for a reader who never reverses or always does. */
+    var orientationLive = cardTotal >= 8 && revRate >= 0.05 && revRate <= 0.95;
+
+    function byDeck(x, y) { return deckIndex[x.card.id] - deckIndex[y.card.id]; }
+    function partName(p) { return p === 'major' ? 'Major Arcana' : SUIT_NAME[p]; }
+    /* 'the Ace of Cups', but 'The Tower' rather than 'the The Tower'. */
+    function cardPhrase(c) { return (c.name.indexOf('The ') === 0 ? '' : 'the ') + c.name; }
+
+    /* What a reversal means is explained once across the whole page, by
+       whichever orientation note fires first. Every note after that assumes it,
+       because three cards in a row defining the same word reads like a glossary
+       rather than a journal. */
+    var glossSpent = false;
+    function reversalGloss() {
+      if (glossSpent) return '';
+      glossSpent = true;
+      return plain
+        ? 'A reversed card is not the opposite of the card: it reads as blocked, held inside rather than expressed, delayed, or overdone. '
+        : 'Reversal holds a card rather than inverting it: blocked, internalised, delayed or overdone. ';
+    }
+
+    var everyCard = Object.keys(freq).map(function (k) { return freq[k]; });
+
+    var recurring = everyCard.filter(function (f) { return f.readings.length >= 2; })
+      .sort(function (x, y) { return y.readings.length - x.readings.length || y.count - x.count || byDeck(x, y); });
+
+    /* Two appearances is what an ordinary run of cards looks like on any
+       journal past its first fortnight, so the bar for the note rises with how
+       many cards have been drawn. None of this arithmetic reaches the page. */
+    var repeatBar = cardTotal < 30 ? 2 : cardTotal < 80 ? 3 : cardTotal < 200 ? 4 : 5;
+    var notable = recurring.filter(function (f) { return f.readings.length >= repeatBar; });
+
+    var suitRank = SUIT_ORDER.map(function (s) {
+      return { suit:s, n:suitTotal[s], met:Object.keys(suitMet[s]).length };
+    }).sort(function (x, y) { return y.n - x.n || SUIT_ORDER.indexOf(x.suit) - SUIT_ORDER.indexOf(y.suit); });
+
+    var topicRank = Object.keys(topicCount).map(function (k) { return { id:k, n:topicCount[k] }; })
+      .sort(function (x, y) { return y.n - x.n || (x.id < y.id ? -1 : 1); });
+    var taggedShare = readings.length ? taggedReadings / readings.length : 0;
+
+    var TOPIC_SUIT = {
+      work:         ['pentacles', 'wands'],
+      relationship: ['cups'],
+      money:        ['pentacles'],
+      health:       ['pentacles'],
+      direction:    ['wands']
+    };
+    function topicLabel(id) {
+      var ts = S.TOPICS || [];
+      for (var i = 0; i < ts.length; i++) if (ts[i].id === id) return ts[i].label;
+      return id;
+    }
+
+    /* A reader who tags every reading 'work' and draws Pentacles has explained
+       their own lean. A reader who tags nothing has not. Say which case they
+       are in rather than presenting an explained lean as a discovery. */
+    function practiceContext(suit) {
+      if (taggedShare >= 0.6 && topicRank.length && taggedReadings &&
+          topicRank[0].n / taggedReadings >= 0.5) {
+        var t0 = topicRank[0];
+        var label = topicLabel(t0.id).toLowerCase();
+        return (TOPIC_SUIT[t0.id] || []).indexOf(suit) >= 0
+          ? ' You tagged ' + t0.n + ' of these readings ' + label + ', which is the same ground ' + SUIT_NAME[suit] +
+            ' covers, so some of this lean is explained by what you have been asking about.'
+          : ' You tagged ' + t0.n + ' of these readings ' + label + ', which is not the ground ' + SUIT_NAME[suit] +
+            ' covers, so the lean is not coming from the questions.';
+      }
+      if (taggedShare <= 0.2) {
+        return ' Most of these readings carry no topic, so nothing in the questions accounts for the lean.';
+      }
+      return '';
+    }
+
     var notes = [];
 
-    if (recurring.length) {
-      var top = recurring.slice(0, 3);
+    /* ---- cards that keep returning ---- */
+
+    if (notable.length) {
+      var top = notable.slice(0, 3);
       notes.push({
+        id: 'recurring',
         title: 'Cards that keep visiting you',
         text: top.map(function (f) {
           return f.card.name + ' (' + f.readings.length + ' readings' +
             (f.reversedCount ? ', ' + f.reversedCount + ' reversed' : '') + ')';
         }).join('; ') + '. ' +
           (plain
-            ? 'When a card keeps turning up across separate readings, it is usually not answering the individual question — it is describing ' +
+            ? 'When a card keeps coming back across separate readings, it is usually not answering the individual question — it is describing ' +
               'something ongoing in your life. '
             : 'A card that returns across separate readings is usually not commenting on the individual question — ' +
               'it is describing a standing condition in your life. ') +
@@ -901,29 +1037,120 @@
       });
     }
 
-    if (minorTotal >= 6 && suitRank[0].n >= minorTotal * 0.4) {
-      notes.push({
-        title: 'Your standing suit: ' + SUIT_NAME[suitRank[0].suit],
-        text: suitRank[0].n + ' of your ' + minorTotal + ' numbered cards across these readings are ' + SUIT_NAME[suitRank[0].suit] + '. ' +
-          (plain
-            ? 'Across several readings that says less about any one question and more about where your life is currently being decided: '
-            : 'Over multiple readings that is less about any one question and more about where your life is currently being decided: ') +
-          SUIT_DOMAIN[v][suitRank[0].suit] + '.'
-      });
-      var quietest = suitRank[suitRank.length - 1];
-      if (quietest.n <= Math.max(1, Math.floor(minorTotal * 0.1))) {
+    /* ---- a card that always lands the same way up ---- */
+
+    if (orientationLive) {
+      /* The run has to be long enough to be worth a sentence for this
+         particular reader: a fixed three means nothing to someone who reverses
+         four cards in five. The budget below is a plain probability, not a
+         claim of significance, and nothing about it reaches the page. */
+      var steady = everyCard.filter(function (f) {
+        var n = f.readings.length;
+        if (n < 3) return false;
+        if (f.uprightReadings !== n && f.reversedReadings !== n) return false;
+        var p = f.reversedReadings === n ? revRate : 1 - revRate;
+        return Math.pow(p, n) <= 0.15;
+      }).sort(function (x, y) { return y.readings.length - x.readings.length || byDeck(x, y); });
+
+      if (steady.length) {
+        var sc = steady[0];
+        var scRev = sc.reversedReadings === sc.readings.length;
         notes.push({
-          title: 'The quiet suit: ' + SUIT_NAME[quietest.suit],
-          text: 'Only ' + quietest.n + ' ' + SUIT_NAME[quietest.suit] + ' card' + (quietest.n === 1 ? '' : 's') +
-            ' in the whole run. ' + SUIT_NAME[quietest.suit] + ' covers ' + SUIT_DOMAIN[v][quietest.suit] + ', and it has been almost ' +
-            'entirely absent from what you have been asking about. Sometimes that means it is settled. More often it means it is not being looked at.'
+          id: 'steady-orientation',
+          title: 'Always the same way up: ' + sc.card.name,
+          text: 'You have drawn ' + cardPhrase(sc.card) + ' in ' + sc.readings.length + ' separate readings and it has come up ' +
+            (scRev ? 'reversed' : 'upright') + ' all ' + sc.readings.length + '. About ' + revPct +
+            '% of everything you have drawn comes up reversed. ' + reversalGloss() +
+            (scRev
+              ? 'It has come up that way every time you have met it.'
+              : 'It has never come up reversed on any occasion you have met it.') +
+            (steady.length > 1
+              ? ' ' + list(steady.slice(1, 3).map(function (f) { return f.card.name; })) +
+                (steady.length === 2 ? ' does' : ' do') + ' the same.'
+              : '')
         });
       }
     }
 
+    /* ---- orientation by part of the deck ---- */
+
+    if (orientationLive) {
+      var partRank = PARTS.filter(function (p) { return partTotal[p] >= 8; })
+        .map(function (p) {
+          return { part:p, n:partTotal[p], rev:partRev[p], share:partRev[p] / partTotal[p], gap:(partRev[p] / partTotal[p]) - revRate };
+        })
+        .filter(function (x) { return Math.abs(x.gap) >= 0.25; })
+        .sort(function (x, y) { return Math.abs(y.gap) - Math.abs(x.gap) || PARTS.indexOf(x.part) - PARTS.indexOf(y.part); });
+
+      if (partRank.length) {
+        var pr = partRank[0];
+        var high = pr.gap > 0;
+        var opp = null;
+        for (var pi = 1; pi < partRank.length; pi++) {
+          if ((partRank[pi].gap > 0) !== high) { opp = partRank[pi]; break; }
+        }
+        var ground = pr.part === 'major'
+          ? (plain
+              ? 'So the big-picture cards, the ones that name a chapter rather than an incident, have been coming '
+              : 'So the trumps, which name a chapter rather than an incident, have been coming ')
+          : (plain ? 'So the part of your life this covers, ' : 'So the ground this covers, ') +
+            SUIT_DOMAIN[v][pr.part] + ', is where things have been getting ';
+        notes.push({
+          id: 'orientation-part',
+          title: high ? 'Your reversals gather in one place: ' + partName(pr.part)
+                      : partName(pr.part) + ' arrives upright',
+          text: pr.rev + ' of your ' + pr.n + ' ' + partName(pr.part) + ' cards came up reversed, ' +
+            Math.round(pr.share * 100) + '% against ' + revPct + '% across everything you have drawn. ' +
+            reversalGloss() + ground + (high
+              ? 'stuck rather than moving.'
+              : 'through without that block on them, whatever is happening elsewhere in your journal.') +
+            (opp
+              ? ' ' + partName(opp.part) + ' runs the other way: ' + opp.rev + ' of ' + opp.n + ', ' +
+                Math.round(opp.share * 100) + '%.'
+              : '')
+        });
+      }
+    }
+
+    /* ---- the suit you keep living in, and the quiet one ---- */
+
+    if (minorTotal >= 10) {
+      var lead = suitRank[0];
+      if (lead.n >= minorTotal * 0.4) {
+        notes.push({
+          id: 'standing-suit',
+          title: 'Your standing suit: ' + SUIT_NAME[lead.suit],
+          text: lead.n + ' of your ' + minorTotal + ' numbered cards across ' + readings.length + ' readings are ' + SUIT_NAME[lead.suit] + '. ' +
+            (plain
+              ? 'Across several readings that says less about any one question and more about where your life is currently being decided: '
+              : 'Over multiple readings that is less about any one question and more about where your life is currently being decided: ') +
+            SUIT_DOMAIN[v][lead.suit] + '.' + practiceContext(lead.suit)
+        });
+      }
+      /* An even hand would give each suit a quarter of the numbered cards.
+         Well under a sixth, and clear of the next suit up so a tie never picks
+         one of two equals, is what makes a suit quiet rather than unlucky. */
+      var quietest = suitRank[suitRank.length - 1];
+      var nextUp = suitRank[suitRank.length - 2];
+      if (quietest.n <= Math.max(1, Math.floor(minorTotal * 0.15)) && quietest.n < nextUp.n) {
+        notes.push({
+          id: 'quiet-suit',
+          title: 'The quiet suit: ' + SUIT_NAME[quietest.suit],
+          text: 'Only ' + quietest.n + ' ' + SUIT_NAME[quietest.suit] + ' card' + (quietest.n === 1 ? '' : 's') +
+            ' in the whole run, and you have met ' + quietest.met + ' of the 14 ' + SUIT_NAME[quietest.suit] + ', so ' +
+            (14 - quietest.met) + ' of them have never appeared at all. ' + SUIT_NAME[quietest.suit] + ' covers ' +
+            SUIT_DOMAIN[v][quietest.suit] + '. Is that part of your life settled, or is it the part you have not been looking at? ' +
+            'Sometimes it means it is settled. More often it means it is not being looked at.'
+        });
+      }
+    }
+
+    /* ---- density notes ---- */
+
     if (cardTotal >= 8) {
-      var mr = majorTotal / cardTotal, rr = revTotal / cardTotal;
+      var mr = majorTotal / cardTotal, rr = revRate;
       if (mr >= 0.4) notes.push({
+        id: 'major-density',
         title: 'A major chapter',
         text: Math.round(mr * 100) + '% of everything you have drawn is Major Arcana' +
           (plain ? ' — the 22 big-picture cards' : '') + ', well above the 22-in-78 you would expect by chance. ' +
@@ -932,30 +1159,75 @@
             : 'Sustained major density across readings marks a genuine turning period rather than a run of ordinary weeks.')
       });
       if (rr >= 0.5) notes.push({
+        id: 'reversal-heavy',
         title: 'A lot is turned inward',
-        text: Math.round(rr * 100) + '% of your cards have come up reversed' + (plain ? ', meaning upside down' : '') + '. ' +
-          'Over time that points to a stretch of held, delayed or internalised energy — things you know but have not acted on.'
+        text: Math.round(rr * 100) + '% of your cards have come up reversed. ' +
+          'Over time that says less about any one reading than about a stretch where the things you already know have not ' +
+          'turned into anything you have done.'
       });
       if (rr <= 0.15 && cardTotal >= 12) notes.push({
+        id: 'reversal-light',
         title: 'Very little reversal',
         text: 'Only ' + Math.round(rr * 100) + '% reversed across ' + cardTotal + ' cards. Your readings are running unusually open and outward.'
       });
     }
 
-    var numRank = Object.keys(numTotal).map(function (k) { return { num:parseInt(k,10), n:numTotal[k] }; })
-      .filter(function (x) { return x.num >= 1 && x.num <= 14; })
-      .sort(function (x, y) { return y.n - x.n; });
-    if (numRank.length && numRank[0].n >= 3 && NUMEROLOGY[numRank[0].num]) {
-      var info = NUMEROLOGY[numRank[0].num];
-      notes.push({
-        title: 'Stuck on ' + info.label,
-        text: info.label + ' have come up ' + numRank[0].n + ' times. ' +
-          (plain ? 'That number is about ' : 'Numerologically that stage is ') + (plain ? info.plain : info.trad) +
-          ' — and the fact that it keeps recurring suggests you keep meeting the same point in different processes.'
-      });
+    /* ---- the stage you keep meeting ---- */
+
+    var numRank = Object.keys(numTotal).map(function (k) {
+        var n = parseInt(k, 10);
+        return { num:n, n:numTotal[k], rev:numRev[k] || 0, readings:numReadings[k] || 0 };
+      })
+      .filter(function (x) { return x.num >= 1 && x.num <= 14 && NUMEROLOGY[x.num]; })
+      .sort(function (x, y) { return y.readings - x.readings || y.n - x.n || x.num - y.num; });
+
+    /* Five Eights out of one Celtic Cross is one event, not five, so the floor
+       is on separate readings rather than on cards. */
+    var stages = numRank.filter(function (x) { return x.readings >= 3; });
+    if (stages.length) {
+      var s0 = stages[0], info = NUMEROLOGY[s0.num];
+      var stageText = info.label + ' have come up in ' + s0.readings + ' separate readings' +
+        (s0.n > s0.readings ? ', ' + s0.n + ' cards in all' : '') + '. ' +
+        (plain ? 'That number is about ' : 'Numerologically that stage is ') + (plain ? info.plain : info.trad) +
+        ' — and the fact that it keeps recurring suggests you keep meeting the same point in different processes.';
+
+      if (orientationLive && stages.length >= 2) {
+        var cluster = stages.slice(0, 3), cn = 0, cr = 0;
+        cluster.forEach(function (x) { cn += x.n; cr += x.rev; });
+        if (cn >= 8 && (cr / cn) - revRate >= 0.2) {
+          stageText += ' ' + list(cluster.map(function (x) { return NUMEROLOGY[x.num].label; })) +
+            ' are the stages you meet most, and ' + cr + ' of those ' + cn + ' cards came up reversed, against ' +
+            revPct + '% across your journal. Different stages, different suits, and the same thing happening to nearly all of them.';
+        }
+      }
+
+      var once = numRank.filter(function (x) { return x.n === 1; });
+      if (once.length >= 3 && minorTotal >= 20) {
+        stageText += ' Meanwhile ' + list(once.slice(0, 4).map(function (x) { return NUMEROLOGY[x.num].label; })) +
+          ' have appeared once each.';
+      }
+
+      notes.push({ id:'stage', title:'Stuck on ' + info.label, text:stageText });
     }
 
-    return { notes: notes, recurring: recurring, suitRank: suitRank, cardTotal: cardTotal, readingCount: readings.length };
+    return {
+      notes: notes,
+      recurring: recurring,
+      notable: notable,
+      repeatBar: repeatBar,
+      suitRank: suitRank,
+      numRank: numRank,
+      cardTotal: cardTotal,
+      minorTotal: minorTotal,
+      majorTotal: majorTotal,
+      revTotal: revTotal,
+      revRate: revRate,
+      orientationLive: orientationLive,
+      parts: { total: partTotal, reversed: partRev },
+      taggedShare: taggedShare,
+      readingCount: readings.length
+    };
   };
+
 
 })(window.SAGE = window.SAGE || {});
