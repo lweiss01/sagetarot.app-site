@@ -797,6 +797,92 @@
      afterRender puts it there. */
   function refocusAfterRender(sel) { state.refocus = sel; }
 
+  /* ---- capturing a marked line ----
+     Nothing here paints a highlight on the reading. The selection is read, the
+     words are copied into a record, and the selection is let go.
+
+     The control lives on <body> rather than inside #app, so a re-render does
+     not take it out from under a press that is already happening. Its clicks
+     reach the dispatch through the body listener beside handleClick. */
+
+  var QUOTE_SKIP = '[data-quote-skip],.mine,.mine-inline,.mine-edit,textarea,input,button,a';
+  var pendingQuote = null;
+
+  function quoteBtn() {
+    var b = document.getElementById('quoteBtn');
+    if (b) return b;
+    b = document.createElement('button');
+    b.id = 'quoteBtn';
+    b.className = 'quote-btn';
+    b.type = 'button';
+    b.hidden = true;
+    b.setAttribute('data-action', 'add-quote');
+    b.textContent = 'Quote';
+    /* pointerdown AND mousedown, both prevented. Pressing a control outside
+       the text moves the selection before a click handler runs, and the
+       selection is the thing being read. Cancelling pointerdown alone is not
+       enough with a mouse: the mousedown still lands, the selection moves to
+       wherever this control happens to be floating, and the line gets filed
+       against whichever block is underneath it. Caught by the spanning test,
+       which had been passing on luck. */
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    document.body.appendChild(b);
+    return b;
+  }
+
+  function hideQuoteBtn() {
+    var b = document.getElementById('quoteBtn');
+    if (b) b.hidden = true;
+    pendingQuote = null;
+  }
+
+  function onSelectionChange() {
+    if (state.view !== 'reading' || !currentRecord()) return hideQuoteBtn();
+
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return hideQuoteBtn();
+    var text = sel.toString().replace(/\s+/g, ' ').trim();
+    if (!text) return hideQuoteBtn();
+
+    /* The range's startContainer, not sel.anchorNode. Both were tried: anchor
+       is the end of the gesture the drag began at, which sounds like the right
+       rule and is not, because Chromium reports it inconsistently while the
+       selection is still settling, and a spanning selection filed itself
+       against the wrong block roughly half the time.
+
+       startContainer is document order, always. It also matches the words
+       actually stored, since sel.toString() is document order too, so a line
+       spanning two blocks is credited to the block it reads from first. */
+    var range = sel.getRangeAt(0);
+    var node = range.startContainer;
+    var el = node && (node.nodeType === 1 ? node : node.parentElement);
+    if (!el || el.closest(QUOTE_SKIP)) return hideQuoteBtn();
+    var block = el.closest('[data-quote-src]');
+    if (!block) return hideQuoteBtn();
+
+    var r = range.getBoundingClientRect();
+    if (!r || (!r.width && !r.height)) return hideQuoteBtn();
+
+    pendingQuote = {
+      text: text,
+      src: block.getAttribute('data-quote-src'),
+      label: block.getAttribute('data-quote-label') || '',
+      cardId: block.getAttribute('data-quote-card') || null,
+      reversed: block.hasAttribute('data-quote-rev')
+        ? block.getAttribute('data-quote-rev') === '1' : null
+    };
+
+    var b = quoteBtn();
+    b.hidden = false;                      /* before measuring, or width is 0 */
+    var left = r.left + window.scrollX + (r.width / 2) - (b.offsetWidth / 2);
+    var max  = document.documentElement.clientWidth - b.offsetWidth - 10;
+    b.style.top  = (r.bottom + window.scrollY + 10) + 'px';
+    b.style.left = Math.max(10, Math.min(left, max)) + 'px';
+  }
+
+  document.addEventListener('selectionchange', onSelectionChange);
+
   function applyRefocus() {
     if (!state.refocus) return;
     var el = document.querySelector(state.refocus);
@@ -870,7 +956,8 @@
     h += '</div></div>';
 
     /* overview */
-    h += '<p class="section-label">The Shape of It</p><div class="prose">';
+    h += '<p class="section-label">The Shape of It</p>' +
+      '<div class="prose" data-quote-src="overview" data-quote-label="The Shape of It">';
     R.overview.forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
     h += '</div>';
 
@@ -887,7 +974,11 @@
           '<div class="cname">' + esc(card.name) + '</div>' +
           '<div class="corient ' + (e.reversed ? 'rev' : '') + '">' + orientLabel(e.reversed) + ' · ' + esc(card.element) + '</div>' +
         '</div>' +
-        '<div><h3 class="pos-title">' + esc(e.positionName) + '</h3>' +
+        '<div data-quote-src="card:' + card.id + ':' + (e.reversed ? 'rev' : 'up') + '"' +
+          ' data-quote-label="' + esc(card.name + (e.reversed ? ', reversed' : '')) + '"' +
+          ' data-quote-card="' + esc(card.id) + '"' +
+          ' data-quote-rev="' + (e.reversed ? '1' : '0') + '">' +
+          '<h3 class="pos-title">' + esc(e.positionName) + '</h3>' +
           '<p class="pos-q">' + esc(e.positionQ) + '</p>' +
           (e.short ? '<p class="in-short"><b>In short</b>' + esc(e.short) + '</p>' : '') +
           '<div class="prose">';
@@ -909,7 +1000,9 @@
         '<div class="prose"><p>Because you said this was about ' + esc(R.topicLabel.toLowerCase()) +
         ', here is what each group of cards is pointing at in that particular part of life.</p></div>';
       R.topical.forEach(function (t) {
-        h += '<div class="note-card topical s-' + t.suit + '"><h4>' + esc(t.title) + '</h4><p>' + esc(t.text) + '</p></div>';
+        h += '<div class="note-card topical s-' + t.suit + '"' +
+          ' data-quote-src="topical:' + esc(t.suit) + '" data-quote-label="' + esc(t.title) + '">' +
+          '<h4>' + esc(t.title) + '</h4><p>' + esc(t.text) + '</p></div>';
       });
     }
 
@@ -917,7 +1010,9 @@
     if (R.interactions.length) {
       h += '<div class="ornament">✦ ✦ ✦</div><p class="section-label">How the Cards Speak to Each Other</p>';
       R.interactions.forEach(function (i) {
-        h += '<div class="note-card ' + i.kind + '"><p>' + esc(i.text) + '</p></div>';
+        h += '<div class="note-card ' + i.kind + '"' +
+          ' data-quote-src="interaction" data-quote-label="How the Cards Speak to Each Other">' +
+          '<p>' + esc(i.text) + '</p></div>';
       });
     }
 
@@ -926,7 +1021,9 @@
     if (mine.length) {
       h += '<p class="section-label" style="margin-top:34px">One of your cards is here</p>';
       mine.forEach(function (m) {
-        h += '<div class="note-card personal"><h4>' + esc(m.card.name) + ' — ' + esc(m.why) + '</h4>' +
+        h += '<div class="note-card personal"' +
+          ' data-quote-src="personal" data-quote-label="' + esc(m.card.name + ', ' + m.why) + '">' +
+          '<h4>' + esc(m.card.name) + ' — ' + esc(m.why) + '</h4>' +
           '<p>' + esc(m.card.name) + ' turned up at ' + esc(m.positionName.toLowerCase()) + '. ' +
           'This is a coincidence rather than a signal — but drawing a card already tied to you is the kind of thing ' +
           'worth noticing, and readers generally take it as a nudge to give that position more weight.</p></div>';
@@ -937,19 +1034,22 @@
     if (R.patterns.length) {
       h += '<p class="section-label">Patterns Worth Noticing</p>';
       R.patterns.forEach(function (p) {
-        h += '<div class="note-card"><h4>' + esc(p.title) + '</h4><p>' + esc(p.text) + '</p></div>';
+        h += '<div class="note-card" data-quote-src="pattern" data-quote-label="' + esc(p.title) + '">' +
+          '<h4>' + esc(p.title) + '</h4><p>' + esc(p.text) + '</p></div>';
       });
     }
 
     /* synthesis */
-    h += '<div class="ornament">✦ ✦ ✦</div><p class="section-label">What It Adds Up To</p><div class="prose">';
+    h += '<div class="ornament">✦ ✦ ✦</div><p class="section-label">What It Adds Up To</p>' +
+      '<div class="prose" data-quote-src="synthesis" data-quote-label="What It Adds Up To">';
     R.synthesis.forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
     h += '</div>';
 
     /* advice */
     h += '<p class="section-label">If You Do One Thing</p><ul class="advice">';
     R.advice.forEach(function (a) {
-      h += '<li><span class="src">' + esc(a.from) + '</span><span class="txt">' + esc(a.text) + '</span></li>';
+      h += '<li data-quote-src="advice" data-quote-label="' + esc(a.from) + '">' +
+        '<span class="src">' + esc(a.from) + '</span><span class="txt">' + esc(a.text) + '</span></li>';
     });
     h += '</ul>';
 
@@ -969,6 +1069,7 @@
         (oc.rating ? '<span class="rated-on">Rated ' + esc(fmtDate(oc.ratedAt || rec.date)) +
           ' · <a href="#" data-action="clear-outcome">clear</a></span>' : '') +
       '</div>' +
+      markedLines(rec, false) +
       '<textarea id="noteBox" class="grow" rows="5" placeholder="What actually happened? What resonated, and what did you disagree with?">' +
       esc(rec.note || '') + '</textarea>' +
       '<div class="note-print" id="notePrint">' + esc(rec.note || '') + '</div>' +
@@ -980,6 +1081,30 @@
 
     h += '</div>';
     return h;
+  }
+
+  /* ---- marked lines ----
+     Lines the reader picked out of the reading, stored as their own records
+     rather than pasted into the note. The words are a snapshot: engine.js
+     regenerates every reading at render time, so anything anchored to the
+     generated prose would drift the next time the copy changes.
+
+     data-quote-skip keeps the selection handler out of this block. Quoting a
+     quote is a loop, and the reader's own writing is not the app's to mark. */
+  function markedLines(rec, readOnly) {
+    var qs = S.store.quotesFor(rec.id);
+    if (!qs.length) return '';
+    var h = '<p class="section-label">Marked lines</p><div class="marked" data-quote-skip>';
+    qs.forEach(function (q) {
+      h += '<div class="note-card marked-line">' +
+        '<p class="marked-text">' + esc(q.text) + '</p>' +
+        '<div class="marked-foot"><span class="marked-src">' + esc(q.srcLabel || '') + '</span>' +
+        (readOnly ? '' :
+          '<button class="btn quiet sm marked-del" data-action="delete-quote" data-id="' +
+          esc(q.id) + '">Remove</button>') +
+        '</div></div>';
+    });
+    return h + '</div>';
   }
 
   /* Cards in this spread that are already tied to the reader's birthday. */
@@ -1087,7 +1212,9 @@
     var h = '<p class="section-label">' + (ok.length > 1 ? 'The Council' : 'A Second Voice') + '</p>';
 
     if (rec.aiSummary) {
-      h += '<div class="council-summary"><b>Where they agreed, and where they did not</b>' +
+      h += '<div class="council-summary"' +
+        ' data-quote-src="ai:council" data-quote-label="Where they agreed, and where they did not">' +
+        '<b>Where they agreed, and where they did not</b>' +
         '<div class="prose">' + paras(rec.aiSummary) + '</div></div>';
     }
 
@@ -1106,14 +1233,17 @@
       h += ok.map(function (r, i) {
         var p = S.getProvider(r.provider) || {};
         var who = esc(p.name || r.provider) + (r.model ? ' · ' + esc(r.model) : '');
-        return '<div class="ai-run' + (i === tab ? ' on' : '') + '">' +
+        return '<div class="ai-run' + (i === tab ? ' on' : '') + '"' +
+          ' data-quote-src="ai:' + esc(r.provider) + '" data-quote-label="' + who + '">' +
           '<p class="ai-run-head">' + who + '</p>' +
           '<div class="prose">' + paras(r.text) + '</div>' +
           '<p class="ai-meta">' + who + '</p>' +
         '</div>';
       }).join('');
     } else if (ok.length === 1) {
-      h += '<div class="prose">' + paras(ok[0].text) + '</div>' +
+      h += '<div class="prose" data-quote-src="ai:' + esc(ok[0].provider) + '"' +
+        ' data-quote-label="' + esc((S.getProvider(ok[0].provider) || {}).name || ok[0].provider) + '">' +
+        paras(ok[0].text) + '</div>' +
         '<p class="ai-meta">' + esc((S.getProvider(ok[0].provider) || {}).name || ok[0].provider) +
         (ok[0].model ? ' · ' + esc(ok[0].model) : '') + '</p>';
     }
@@ -1184,6 +1314,13 @@
         (d.positionId ? ' · position no longer named' : '') + '</span></span></button>';
     });
     h += '</div>';
+
+    /* Read-only here. There is no note box on this page to answer a quote in,
+       and every editing path on a reading whose spread is missing is exactly
+       what broke. Marked lines still show: losing the spread must not look
+       like losing them too. */
+    var orphanMarks = markedLines(rec, true);
+    if (orphanMarks) h += '<hr class="divider">' + orphanMarks;
 
     if (rec.note) {
       h += '<hr class="divider"><p class="section-label">Your note</p>' +
@@ -2544,7 +2681,7 @@
 
   app.addEventListener('click', handleClick);
   document.body.addEventListener('click', function (e) {
-    if (e.target.closest('.modal-backdrop')) handleClick(e);
+    if (e.target.closest('.modal-backdrop') || e.target.closest('#quoteBtn')) handleClick(e);
   });
 
   function handleClick(e) {
@@ -2708,6 +2845,60 @@
       }
       case 'goto-library': go('library'); break;
       case 'goto-draw': state.draft = null; go('draw'); break;
+
+      case 'add-quote': {
+        var qRec = currentRecord();
+        if (!qRec || !pendingQuote) { hideQuoteBtn(); break; }
+
+        /* Same reason rate and clear-outcome do this: save-note is the only
+           thing that writes the box into the record, so re-rendering with
+           unsaved typing in it would throw the typing away. On this screen
+           that is someone's own words about their own reading. */
+        var qBox = document.getElementById('noteBox');
+        if (qBox) qRec.note = qBox.value;
+        S.store.saveReading(qRec);
+
+        var qSaved = S.store.saveQuote(qRec.id, pendingQuote.text, pendingQuote.src,
+          pendingQuote.label, {
+            cardId: pendingQuote.cardId,
+            reversed: pendingQuote.reversed,
+            guest: !!qRec.guest
+          });
+        hideQuoteBtn();
+        try { window.getSelection().removeAllRanges(); } catch (qErr) {}
+
+        if (!qSaved) {
+          toast('This reading already holds ' + S.store.QUOTES_PER_READING + ' marked lines.');
+          break;
+        }
+
+        /* The KIND of block, never the stored src: that carries the card id,
+           and card ids are on the list of things that never leave the device.
+           The words are the reader's reading and the reader's choice of what to
+           keep, so they are not sent either, only how long the line was.
+           allQuotes() rather than quotes() for the total, so marking a line on
+           a guest reading does not report a number that did not move. */
+        track('quote_added', {
+          src_kind: String(qSaved.src || '').split(':')[0],
+          quote_length: bucket(qSaved.text.length, [0, 40, 120, 300]),
+          quotes_total: S.store.allQuotes().length,
+          guest: !!qRec.guest
+        });
+
+        state.quoteFocus = true;
+        render();
+        break;
+      }
+
+      case 'delete-quote': {
+        var dRec = currentRecord();
+        var dBox = document.getElementById('noteBox');
+        if (dRec && dBox) { dRec.note = dBox.value; S.store.saveReading(dRec); }
+        S.store.deleteQuote(el.getAttribute('data-id'));
+        track('quote_deleted', { quotes_remaining: S.store.allQuotes().length });
+        render();
+        break;
+      }
 
       case 'save-note': {
         var rec2 = currentRecord();
@@ -3208,6 +3399,23 @@
 
   function afterRender() {
     applyRefocus();
+
+    /* A marked line is a prompt to write against, so the caret lands in the
+       note ready to answer it, a blank line below whatever is already there. */
+    if (state.quoteFocus) {
+      state.quoteFocus = false;
+      var qnb = document.getElementById('noteBox');
+      if (qnb) {
+        if (qnb.value.trim() && !/\n\s*\n$/.test(qnb.value)) {
+          qnb.value = qnb.value.replace(/\s+$/, '') + '\n\n';
+        }
+        autoGrow(qnb);
+        syncNotePrint();
+        qnb.focus();
+        try { qnb.setSelectionRange(qnb.value.length, qnb.value.length); } catch (qe) {}
+        qnb.scrollIntoView({ block: 'center' });
+      }
+    }
 
     /* The footer link to the card index is there so a crawler can reach /cards/
        from the homepage, and it stays in the markup on every view. On a card

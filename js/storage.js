@@ -28,6 +28,7 @@
   var K_SETTINGS = 'sage.settings.v1';
   var K_STUDY    = 'sage.study.v1';
   var K_MEANINGS = 'sage.meanings.v1';
+  var K_QUOTES   = 'sage.quotes.v1';
   var K_BACKUP   = 'sage.backup.pre-idb.v1';   /* untouched snapshot, taken once */
 
   var DB_NAME = 'sage', DB_VERSION = 1, DB_STORE = 'kv';
@@ -222,6 +223,10 @@
       /* Same union rule as readings: the other tab may hold a meaning this one
          has never seen, and the reverse. */
       mem[K_MEANINGS] = unionById(mem[K_MEANINGS], incoming);
+    } else if (e.key === K_QUOTES) {
+      /* Same union rule again. Quotes are per-record, so a line marked in the
+         other tab and a line marked in this one both survive. */
+      mem[K_QUOTES] = unionById(mem[K_QUOTES], incoming);
     } else if (e.key === K_SETTINGS || e.key === K_STUDY) {
       mem[e.key] = incoming;
     } else {
@@ -265,6 +270,7 @@
     mem[K_SETTINGS] = lsGet(K_SETTINGS, {});
     mem[K_STUDY]    = lsGet(K_STUDY, { cards: {}, quizzes: 0 });
     mem[K_MEANINGS] = lsGet(K_MEANINGS, []);
+    mem[K_QUOTES]   = lsGet(K_QUOTES, []);
   }
 
   /* Kicked off at the very bottom of this file, not here. When IndexedDB throws
@@ -280,7 +286,7 @@
       }
       db = handle; idbOK = true;
 
-      idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_MEANINGS, K_BACKUP], function (got) {
+      idbGetAll([K_READINGS, K_SETTINGS, K_STUDY, K_MEANINGS, K_QUOTES, K_BACKUP], function (got) {
         if (!got) { idbOK = false; hydrateFromLocalStorage(); return finishHydrate(); }
 
         var fresh = got[K_READINGS] === undefined &&
@@ -297,6 +303,7 @@
           seed[K_SETTINGS] = mem[K_SETTINGS];
           seed[K_STUDY]    = mem[K_STUDY];
           seed[K_MEANINGS] = mem[K_MEANINGS];
+          seed[K_QUOTES]   = mem[K_QUOTES];
           if (got[K_BACKUP] === undefined) {
             seed[K_BACKUP] = {
               takenAt: new Date().toISOString(),
@@ -327,6 +334,7 @@
         mem[K_SETTINGS] = got[K_SETTINGS] !== undefined ? got[K_SETTINGS] : lsGet(K_SETTINGS, {});
         mem[K_STUDY]    = got[K_STUDY]    !== undefined ? got[K_STUDY]    : lsGet(K_STUDY, { cards: {}, quizzes: 0 });
         mem[K_MEANINGS] = unionById(got[K_MEANINGS], lsGet(K_MEANINGS, []));
+        mem[K_QUOTES]   = unionById(got[K_QUOTES], lsGet(K_QUOTES, []));
         finishHydrate();
       });
     });
@@ -341,6 +349,16 @@
 
   function live(list) {
     return list.filter(function (r) { return !r.deletedAt; });
+  }
+
+  /* A quote tombstone drops the text for the same reason a reading tombstone
+     drops its content: deleting means the words go, and a tombstone that kept
+     them would keep the sync payload large forever. */
+  function quoteTombstone(q, now) {
+    return {
+      id: q.id, readingId: q.readingId || null, guest: !!q.guest,
+      createdAt: q.createdAt, updatedAt: now, deletedAt: now
+    };
   }
 
   S.store = {
@@ -412,6 +430,9 @@
         return r.id === id ? tombstone(r, now) : r;
       });
       set(K_READINGS, all);
+      /* A quote outliving its reading carries a source label pointing at
+         nothing, and would still count towards anything that reads quotes. */
+      S.store.deleteQuotesFor(id);
       drawCache = null;
     },
 
@@ -580,6 +601,115 @@
       set(K_MEANINGS, all);
     },
 
+    /* ---- marked lines ----
+       A quote is a SNAPSHOT of interpretation text, never a pointer into it.
+       engine.js regenerates every reading at render time, so a stored anchor
+       (character offset, node path, text match) points at prose that can move:
+       the September 4 copy pass changed text inside readings that were already
+       saved, and nobody touched those readings. Copying the words is what makes
+       a marked line survive a copy fix.
+
+       Unlike a meaning, the id is RANDOM. Two meanings for the same card and
+       orientation are one record and must collide; two quotes from the same
+       reading are separate records even when the text matches. So this follows
+       the readings rule rather than the meanings rule.
+
+       readingId is nullable on purpose. A standalone notebook is expected
+       eventually, and allowing null now costs a check in two places, where
+       adding it later would mean touching every stored record. Nothing writes
+       a null yet. */
+
+    QUOTE_MAX: 600,
+    QUOTES_PER_READING: 20,
+
+    quoteId: function () {
+      /* S.uid() is 'r'-prefixed for readings. Same entropy, marked as a quote. */
+      return 'q' + S.uid().slice(1);
+    },
+
+    /* Yours only. Tombstones and guest quotes are both out, which is the same
+       guarantee readings() gives, and it holds without resolving the reading:
+       guest is snapshotted on the record at capture. */
+    quotes: function () {
+      return live(get(K_QUOTES, [])).filter(function (q) { return !q.guest; });
+    },
+
+    /* Guest quotes included. What a reading view renders, since a guest reading
+       shows its own marked lines. */
+    allQuotes: function () { return live(get(K_QUOTES, [])); },
+
+    /* Tombstones included. For the sync engine, not for the UI. */
+    allQuotesForSync: function () { return get(K_QUOTES, []).slice(); },
+
+    quoteCount: function () { return S.store.quotes().length; },
+
+    /* Oldest first: they are read in the order they were marked. */
+    quotesFor: function (readingId) {
+      return S.store.allQuotes().filter(function (q) {
+        return q.readingId === readingId;
+      }).sort(function (a, b) {
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      });
+    },
+
+    /* opts: { cardId, reversed, guest }. Returns the record, or null when there
+       is nothing to store or the reading is already at its cap. */
+    saveQuote: function (readingId, text, src, srcLabel, opts) {
+      opts = opts || {};
+
+      /* One line, whatever was selected. A selection can span paragraphs, and
+         the card shows it as a quote rather than as a fragment of layout. */
+      var body = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+      if (!body) return null;
+      if (body.length > S.store.QUOTE_MAX) {
+        body = body.slice(0, S.store.QUOTE_MAX) + '\u2026';
+      }
+
+      if (readingId && S.store.quotesFor(readingId).length >= S.store.QUOTES_PER_READING) {
+        return null;
+      }
+
+      var now = new Date().toISOString();
+      var rec = {
+        id: S.store.quoteId(),
+        readingId: readingId || null,
+        text: body,
+        src: src || null,
+        srcLabel: srcLabel || null,
+        cardId: opts.cardId || null,
+        reversed: typeof opts.reversed === 'boolean' ? opts.reversed : null,
+        guest: !!opts.guest,
+        createdAt: now, updatedAt: now, deletedAt: null
+      };
+
+      var all = get(K_QUOTES, []);
+      all.push(rec);
+      set(K_QUOTES, all);
+      return rec;
+    },
+
+    deleteQuote: function (id) {
+      var now = new Date().toISOString();
+      var all = get(K_QUOTES, []).map(function (q) {
+        return (q.id === id && !q.deletedAt) ? quoteTombstone(q, now) : q;
+      });
+      set(K_QUOTES, all);
+    },
+
+    /* Called when a reading is deleted. Silent: the reader is deleting the
+       reading, not being asked about its marked lines. */
+    deleteQuotesFor: function (readingId) {
+      if (!readingId) return;
+      var now = new Date().toISOString();
+      var touched = false;
+      var all = get(K_QUOTES, []).map(function (q) {
+        if (q.readingId !== readingId || q.deletedAt) return q;
+        touched = true;
+        return quoteTombstone(q, now);
+      });
+      if (touched) set(K_QUOTES, all);
+    },
+
     /* ---- settings ---- */
     settings: function () {
       var s = get(K_SETTINGS, {});
@@ -674,9 +804,10 @@
        log, and nobody wants deleted readings back when they restore. */
     exportAll: function () {
       return JSON.stringify({
-        app: 'sage', version: 2, exported: new Date().toISOString(),
+        app: 'sage', version: 3, exported: new Date().toISOString(),
         readings: live(get(K_READINGS, [])),
         meanings: live(get(K_MEANINGS, [])),
+        quotes: live(get(K_QUOTES, [])),
         study: get(K_STUDY, { cards: {}, quizzes: 0 }),
         settings: (function () {
           var s = JSON.parse(JSON.stringify(S.store.settings()));
@@ -695,6 +826,8 @@
 
       /* Absent in a version 1 backup, which must keep importing unchanged. */
       var incomingM = (data.meanings || []).filter(function (m) { return m && m.id; });
+      /* Absent in versions 1 and 2, same rule. */
+      var incomingQ = (data.quotes || []).filter(function (q) { return q && q.id; });
 
       if (merge) {
         var existing = get(K_READINGS, []);
@@ -706,10 +839,14 @@
            first-one-wins: these are edited in place, so the later note is the
            one the reader means to keep. */
         if (incomingM.length) set(K_MEANINGS, unionById(get(K_MEANINGS, []), incomingM));
+        /* Union rather than first-one-wins for the same reason: two devices can
+           each hold a marked line the other has never seen. */
+        if (incomingQ.length) set(K_QUOTES, unionById(get(K_QUOTES, []), incomingQ));
       } else {
         set(K_READINGS, incoming);
         set(K_STUDY, data.study || { cards: {}, quizzes: 0 });
         set(K_MEANINGS, incomingM);
+        set(K_QUOTES, incomingQ);
       }
 
       /* Restore the preferences that travel in a backup — birth date, voice,
@@ -734,6 +871,7 @@
       set(K_READINGS, []);
       set(K_STUDY, { cards: {}, quizzes: 0 });
       set(K_MEANINGS, []);
+      set(K_QUOTES, []);
       drawCache = null;
     },
 

@@ -54,6 +54,18 @@
 
   S.RELEASES = [
     {
+      version: '2.4.0',
+      date: '2026-09-14',
+      notable: true,
+      headline: 'Mark a line and keep it',
+      body: 'Select any line in a reading and send it to your notes as a quote, with the card or ' +
+            'section it came from attached. Write what you make of it underneath. Marked lines are ' +
+            'saved with the reading, they travel in a backup, and like everything else in Sage they ' +
+            'stay on your device.',
+      link: '#/journal',
+      linkLabel: 'Open your journal'
+    },
+    {
       version: '2.3.0',
       date: '2026-09-04',
       notable: true,
