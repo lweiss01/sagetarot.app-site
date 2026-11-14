@@ -257,6 +257,9 @@
   document.querySelector('.topbar').addEventListener('click', function (e) {
     var b = e.target.closest('[data-nav]');
     if (!b) return;
+    /* Regular clicks stay in the app; modified clicks open the real card index. */
+    if (b.tagName === 'A' &&
+        (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
     e.preventDefault();
     var to = b.getAttribute('data-nav');
     if (to === 'draw') state.openReadingId = null;
@@ -278,7 +281,7 @@
 
   function syncNav() {
     var want = SECTION[state.view] || state.view;
-    document.querySelectorAll('#nav button, .top-settings').forEach(function (b) {
+    document.querySelectorAll('#nav [data-nav], .top-settings').forEach(function (b) {
       b.classList.toggle('active', NAV_SECTION[b.getAttribute('data-nav')] === want);
     });
     document.body.classList.toggle('guest-mode', state.guest);
@@ -1565,11 +1568,19 @@
     });
     if (!cards.length) return '<p style="grid-column:1/-1;color:var(--muted)">Nothing matches that search.</p>';
     var drawn = S.store.drawCounts();
+    /* Search crawlers need real hrefs after the interactive library renders.
+       The same pages already exist in /cards/ with their own canonical URLs.
+       On file:// (used by the UI suite), resolve relative to whichever HTML
+       file is open; on the published site, point directly at canonical paths. */
+    var cardBase = location.protocol === 'file:'
+      ? (/\/cards\//.test(location.pathname) ? '' : 'cards/')
+      : '/cards/';
     return cards.map(function (c) {
-      return '<button class="lib-card" data-action="open-card" data-id="' + c.id + '">' +
+      return '<a class="lib-card" href="' + cardBase + cardSlug(c) + '.html"' +
+        ' data-action="open-card" data-id="' + c.id + '">' +
         (drawn[c.id] ? '<span class="drawn-dot" title="You have drawn this ' + drawn[c.id] + '×"></span>' : '') +
         '<span class="thumb">' + S.cardImgHTML(c, 200) + '</span>' +
-        '<span class="nm">' + esc(c.name) + '</span></button>';
+        '<span class="nm">' + esc(c.name) + '</span></a>';
     }).join('');
   }
 
@@ -2839,7 +2850,11 @@
         state.openReadingId = orId; go('reading'); break;
       }
       case 'open-card': {
-        e.preventDefault();          /* prev/next are real links, for middle-click and copy */
+        /* Keep an ordinary click inside Sage, but let browsers handle
+           Ctrl/Cmd-click, middle-click, Shift-click and other modified links. */
+        if (el.tagName === 'A' &&
+            (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) break;
+        e.preventDefault();
         track('card_opened', { from: state.view });
         state.openCardId = el.getAttribute('data-id'); go('card'); break;
       }
@@ -3416,14 +3431,6 @@
         qnb.scrollIntoView({ block: 'center' });
       }
     }
-
-    /* The footer link to the card index is there so a crawler can reach /cards/
-       from the homepage, and it stays in the markup on every view. On a card
-       view it is the fourth navigation control in a row, after prev, next and
-       share, so it is hidden rather than removed: the served HTML is unchanged
-       and the homepage still shows it. */
-    var footCards = document.querySelector('.site-foot .foot-cards');
-    if (footCards) footCards.hidden = (state.view === 'card');
 
     watchWhatsNew();
     watchLearnSections();
